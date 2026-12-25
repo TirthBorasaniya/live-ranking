@@ -1,0 +1,23 @@
+# Collected data is personal data and never belongs in the repository
+/data/
+*.parquet
+*.db
+
+# Secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+dist/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
