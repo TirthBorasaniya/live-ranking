@@ -1,0 +1,60 @@
+# What was counted before a reader sees a post. The rules are in live_ranking/features/__init__.py.
+
+[[feature]]
+name = "post_likes"
+event = "like"
+per = ["post"]
+windows = { 10m = "1m", 1h = "5m", 24h = "1h" }
+combine = "count"
+
+# Recent likes count more, with the half-life of the feed of popular posts.
+[[feature]]
+name = "post_trend"
+event = "like"
+per = ["post"]
+windows = { 24h = "30m" }
+combine = "fading"
+half_life = "3h"
+
+[[feature]]
+name = "post_waited"
+event = "like"
+per = ["post"]
+windows = { 24h = "1h" }
+combine = "since"
+
+[[feature]]
+name = "post_reposts"
+event = "repost"
+per = ["post"]
+windows = { 1h = "5m", 24h = "1h" }
+combine = "count"
+
+[[feature]]
+name = "author_likes"
+event = "like"
+per = ["author"]
+windows = { 1h = "5m", 24h = "1h" }
+combine = "count"
+
+[[feature]]
+name = "author_posts"
+event = "post"
+per = ["author"]
+windows = { 1h = "5m", 24h = "1h" }
+combine = "count"
+
+[[feature]]
+name = "reader_likes"
+event = "like"
+per = ["reader"]
+windows = { 1h = "5m", 24h = "1h" }
+combine = "count"
+
+# How often the reader has liked posts of this author.
+[[feature]]
+name = "reader_author_likes"
+event = "like"
+per = ["reader", "author"]
+windows = { 1h = "5m", 7d = "6h" }
+combine = "count"

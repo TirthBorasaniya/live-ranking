@@ -12,18 +12,22 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
+import duckdb
 from pyiceberg.exceptions import CommitFailedException, ValidationException
 
-from live_ranking import logs
+from live_ranking import logs, results
 from live_ranking.events import HourUnavailable, Source, SourceError
+from live_ranking.features import parity, stream
 from live_ranking.feed.check import CheckFailed, PostCheck
 from live_ranking.feed.history import History
 from live_ranking.feed.publish import Account, NotPublished
 from live_ranking.feed.upkeep import NothingToShow, refresh_list
 from live_ranking.jobs import archive_hours, fill, live_hours
+from live_ranking.ranking.events import DEFINITIONS, prepare
 from live_ranking.rows import TooManyRejects
 from live_ranking.sources.archive import ArchiveSource
 from live_ranking.sources.live import HOSTS, LiveSource
+from live_ranking.storage.current import DUCKDB
 from live_ranking.storage.purge import GRACE, StorageDamaged, purge
 from live_ranking.storage.schema import SCHEMAS
 from live_ranking.storage.store import HOUR, StorageFull, Store, missing_hours
@@ -48,6 +52,9 @@ EXPECTED: Final = (
     CheckFailed,
     NothingToShow,
     NotPublished,
+    results.NotReproducible,
+    stream.JobFailed,
+    parity.Unproven,
     # Another job changed the same data first. The work is still marked as open, so the next run repeats it.
     CommitFailedException,
     ValidationException,
@@ -59,11 +66,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     options = _parser().parse_args(argv)
     log = logs.set_up()
     try:
+        origin = results.origin(options.write) if options.write else None
         if options.offline:
             ok, result = options.run(options)
         else:
             with _open(options) as store:
                 ok, result = options.run(store, options)
+        if origin:
+            results.write(options.write, origin, result)
     except EXPECTED as error:
         log.error(
             "command failed",
@@ -217,6 +227,16 @@ def _forget(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, 
     return True, {"readers_forgotten": History(store.objects, key.encode()).forget([options.did])}
 
 
+def _parity(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    end = options.start + HOUR * options.hours
+    if missing := missing_hours(store.ledger(), options.start, end):
+        raise HourUnavailable(f"{len(missing)} of these hours have not been collected")
+    with duckdb.connect(config=DUCKDB | {"memory_limit": "4GB", "threads": 4}) as con:
+        prepare(con, store, options.start, end)
+        found = parity.check(con, DEFINITIONS)
+    return True, {"first_hour": options.start.isoformat(), "hours": options.hours} | found
+
+
 def _publish(options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
     with closing(_account(options)) as account:
         return True, {"feed": account.publish(options.service)}
@@ -260,6 +280,7 @@ def _parser() -> argparse.ArgumentParser:
         help="stop writing at this size",
     )
     parser.add_argument("--host", choices=HOSTS, default=HOSTS[0])
+    parser.add_argument("--write", type=Path, metavar="FILE", help="also write the result to this file")
     parser.set_defaults(offline=False)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -297,6 +318,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.set_defaults(run=_verify)
     commands.add_parser("rank", help="publish a new list of popular posts").set_defaults(run=_rank)
+    command = commands.add_parser(
+        "parity", help="compute the features of stored hours with both engines and compare every value"
+    )
+    command.add_argument("--start", type=_whole_hour, required=True, help="first UTC hour")
+    command.add_argument("--hours", type=int, default=1)
+    command.set_defaults(run=_parity)
     command = commands.add_parser("forget", help="remove everything recorded about one reader")
     command.add_argument("did", help="account id, such as did:plc:...")
     command.set_defaults(run=_forget)

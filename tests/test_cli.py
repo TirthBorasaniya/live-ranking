@@ -13,6 +13,7 @@ from live_ranking.feed.history import History, Reaction
 from live_ranking.objects import Folder
 from live_ranking.sources.archive import Plan, Quota
 from live_ranking.storage.store import HOUR, Store
+from tests.flink import needs_job
 from tests.helpers import START, FakeSource, delete, post, reaction, tid
 
 T = to_us(START)
@@ -70,6 +71,20 @@ def test_collect_purge_and_status(run: Any, tmp_path: Path) -> None:
     assert status["rows_collected"]["posts"] == 400
     with Store.local(tmp_path / "data") as store:
         assert store.table("posts").scan().to_arrow().num_rows == 350
+
+
+@needs_job
+def test_both_feature_engines_are_compared_on_stored_hours(run: Any, tmp_path: Path) -> None:
+    code, _, log = run("parity", "--start", START.isoformat(), "--hours", "2")
+    assert code == 1
+    assert "2 of these hours have not been collected" in log
+    run("collect", *HOURS)
+    code, result, _ = run("parity", "--start", START.isoformat(), "--hours", "2")
+    assert (code, result["hours"], result["requests"], result["different"]) == (0, 2, 1, {})
+    file = tmp_path / "result.json"
+    code, _, log = run("--write", str(file), "parity", "--start", START.isoformat(), "--hours", "2")
+    assert (code, file.exists()) == (1, False)
+    assert "is not in the folder results" in log or "not a git repository" in log
 
 
 def test_backfill_needs_a_key(run: Any, monkeypatch: pytest.MonkeyPatch) -> None:
