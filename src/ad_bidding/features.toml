@@ -7,28 +7,28 @@
 name = "site_ads"
 event = "ad"
 per = ["site"]
-windows = { 1h = "5m", 24h = "2h", 3d = "12h" }
+windows = { 1h = "5m", 24h = "2h", 3d = "12h", 7d = "1d" }
 combine = "count"
 
 [[feature]]
 name = "site_clicks"
 event = "click"
 per = ["site"]
-windows = { 24h = "2h", 3d = "12h" }
+windows = { 24h = "2h", 3d = "12h", 7d = "1d" }
 combine = "count"
 
 [[feature]]
 name = "slot_ads"
 event = "ad"
 per = ["slot"]
-windows = { 24h = "2h", 3d = "12h" }
+windows = { 24h = "2h", 3d = "12h", 7d = "1d" }
 combine = "count"
 
 [[feature]]
 name = "slot_clicks"
 event = "click"
 per = ["slot"]
-windows = { 24h = "2h", 3d = "12h" }
+windows = { 24h = "2h", 3d = "12h", 7d = "1d" }
 combine = "count"
 
 # What the ads in a slot have cost.

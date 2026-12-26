@@ -32,7 +32,7 @@ def test_both_feature_engines_are_compared_on_training_days(run: Any, tmp_path: 
     dataset.store(tmp_path / "raw", tmp_path / "ads", [ADS, CLICKS])
     code, result, _ = run("parity", "--start", "2013-06-06", "--days", "2")
     assert (code, result["first_day"], result["last_day"]) == (0, "2013-06-06", "2013-06-07")
-    assert (result["requests"], result["values"], result["different"]) == (600, 600 * 17, {})
+    assert (result["requests"], result["values"], result["different"]) == (600, 600 * 21, {})
     code, _, log = run("parity", "--start", "2013-06-13")
     assert code == 1, "the test days are not open to anyone"
     assert "nothing to compare" in log
