@@ -1,6 +1,7 @@
 """The local server against raw HTTP, and the load generator against servers whose speed is known."""
 
 import asyncio
+import math
 import socket
 import time
 from collections.abc import Callable, Sequence
@@ -71,6 +72,12 @@ def test_only_this_machine_is_answered() -> None:
     assert asyncio.run(address()) == "127.0.0.1"
 
 
+@pytest.fixture(autouse=True)
+def patient(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The machine that runs the tests may be busy."""
+    monkeypatch.setattr(load, "LATE_S", math.inf)
+
+
 def slow(seconds: float) -> Handler:
     def handle(request: Request) -> Response:
         end = time.perf_counter() + seconds
@@ -114,8 +121,26 @@ def test_what_follows_an_answer_is_sent_but_not_measured() -> None:
         times = hold(port, 300, 2000, follow)
     assert len(times.answered) == len(answers) == 300
     assert all(answers[number].endswith(b" %d" % number) for number in answers), "answers were mixed up"
-    assert (times.answered >= times.sent).all()
-    assert (times.sent > -0.001).all()
+    assert (times.answered >= times.ready).all()
+    assert (times.ready > -0.001).all()
+
+
+def test_a_sender_that_falls_behind_measures_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    def follow(number: int, status: int, body: bytes) -> list[bytes]:
+        time.sleep(0.02)
+        return []
+
+    monkeypatch.setattr(load, "LATE_S", 0.005)
+    with server.in_own_process(quick) as port, pytest.raises(load.Disturbed, match="too busy"):
+        hold(port, 100, 200, follow)
+
+
+def test_waiting_for_the_server_does_not_count_as_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One connection waits for a slow server. The next requests are ready in time, and then have to wait."""
+    monkeypatch.setattr(load, "CONNECTIONS", 1)
+    with server.in_own_process(slow, 0.01) as port:
+        times = hold(port, 50, 1000)
+    assert np.median(times.answered) > 0.1 > 5 * np.median(times.ready)
 
 
 def test_a_server_that_ends_is_noticed() -> None:

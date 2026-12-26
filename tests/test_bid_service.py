@@ -1,6 +1,7 @@
 """The bid service: the same facts as in SQL, the same purchases as in the replay, and its speed."""
 
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from ad_bidding.dataset import AHEAD_US, open_training
 from ad_bidding.replay import replay
 from ad_bidding.service import BID, CLICKED, WON, BidService, facts
 from live_ranking.learning.logistic import Logistic
+from live_ranking.serving import load
 from live_ranking.serving.web import Request
 from tests.ad_logs import ad, needs_real_logs, store_training_days, write_log
 
@@ -158,13 +160,15 @@ def facts_of(folder: Path, ads: str) -> tuple[list[dict[str, Any]], list[dict[st
 
 
 def test_the_speed_is_measured_under_load(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(load, "LATE_S", math.inf)
     monkeypatch.setattr(speed, "RATE", 900)
     monkeypatch.setattr(speed, "SECONDS", 1)
     monkeypatch.setattr(speed, "STEP_SECONDS", 1)
     monkeypatch.setattr(speed, "GOAL_MS", 10_000)
     found = speed.run(folder)
     assert [each["per_second"] for each in found["rates"]] == [900, 1800]
-    assert found["highest_rate_within_goal"] == 1800, "for more, there are not enough ads"
+    assert found["highest_rate_within_goal"] == 1800
+    assert found["search_ended_because"] == "there were no more ads"
     assert [each["requests"] for each in found["rates"]] == [900, 1800]
     assert found["without_the_network"]["requests"] == 5 * 3 * 120
     for each in found["rates"]:
@@ -175,7 +179,28 @@ def test_the_speed_is_measured_under_load(folder: Path, monkeypatch: pytest.Monk
 def test_the_search_ends_at_the_first_rate_that_is_too_slow(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(load, "LATE_S", math.inf)
     monkeypatch.setattr(speed, "SECONDS", 1)
     monkeypatch.setattr(speed, "GOAL_MS", 0)
     found = speed.run(folder)
     assert ([each["per_second"] for each in found["rates"]], found["highest_rate_within_goal"]) == ([1000], 0)
+    assert found["search_ended_because"] == "the service missed the goal"
+
+
+def test_a_busy_machine_gives_no_result(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def held(port: int, log: Any, rate: int, seconds: float) -> dict[str, Any]:
+        if rate > most:
+            raise load.Disturbed("made up")
+        return {"per_second": rate, "p99_ms": 1.0}
+
+    monkeypatch.setattr(speed, "_hold", held)
+    monkeypatch.setattr(speed, "RATE", 400)
+    monkeypatch.setattr(speed, "SECONDS", 1)
+    monkeypatch.setattr(speed, "STEP_SECONDS", 1)
+    most = 100
+    with pytest.raises(load.Disturbed):
+        speed.run(folder)
+    most = 900
+    found = speed.run(folder)
+    assert found["highest_rate_within_goal"] == 800
+    assert found["search_ended_because"] == "one sender cannot send 1200 requests per second"

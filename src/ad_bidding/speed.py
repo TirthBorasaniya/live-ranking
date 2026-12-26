@@ -22,7 +22,7 @@ from ad_bidding.dataset import AHEAD_US, open_training
 from ad_bidding.service import BID, CLICKED, WON, BidService
 from live_ranking.learning.facts import Floats
 from live_ranking.learning.logistic import Logistic
-from live_ranking.serving.load import Times, message, send, undisturbed
+from live_ranking.serving.load import Disturbed, Times, message, send, undisturbed
 from live_ranking.serving.server import in_own_process
 from live_ranking.serving.web import Handler, Request
 
@@ -50,17 +50,26 @@ def run(folder: Path) -> dict[str, Any]:
     log = Log(ads)
     alone = _alone(build(model.to_json(), ways), log.requests)
     rates: list[dict[str, Any]] = []
+    end = "the service missed the goal"
     while not rates or rates[-1]["p99_ms"] <= GOAL_MS:
         rate, seconds = RATE * (len(rates) + 1), STEP_SECONDS if rates else SECONDS
         if rate * seconds > len(ads):
+            end = "there were no more ads"
             break
-        with in_own_process(build, model.to_json(), ways) as port:
-            rates.append(asyncio.run(_hold(port, log, rate, seconds)))
+        try:
+            with in_own_process(build, model.to_json(), ways) as port:
+                rates.append(asyncio.run(_hold(port, log, rate, seconds)))
+        except Disturbed:
+            if not rates:
+                raise
+            end = f"one sender cannot send {rate} requests per second"
+            break
     held = [each["per_second"] for each in rates if each["p99_ms"] <= GOAL_MS]
     return {
         "without_the_network": alone,
         "rates": rates,
         "highest_rate_within_goal": max(held, default=0),
+        "search_ended_because": end,
     }
 
 
@@ -121,7 +130,7 @@ async def _hold(port: int, log: Log, rate: int, seconds: int) -> dict[str, Any]:
         "requests": len(requests),
         "answered_per_second": len(requests) / times.lasted,
         **_spread(times.answered),
-        "sent_late_p99_ms": float(np.quantile(times.sent, 0.99) * 1000),
+        "sent_late_p99_ms": float(np.quantile(times.ready, 0.99) * 1000),
         "won": log.won,
         "clicked": log.clicked,
     }

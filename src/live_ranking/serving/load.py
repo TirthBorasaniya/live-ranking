@@ -2,7 +2,8 @@
 
 The requests come at random moments, as from many independent clients, whether or not earlier ones were
 answered. Time counts from the planned moment. If the server falls behind, the time that requests wait for it
-is therefore part of the result.
+is therefore part of the result. If this process falls behind, there is no result: other programs need the
+processor, or the rate is too high for one sender.
 """
 
 import asyncio
@@ -23,6 +24,8 @@ CONNECTIONS: Final = 32
 _PATIENCE_S: Final = 30.0
 # A sleep can end this much too late, so the last part of the time to a request is spent awake.
 _AWAKE_S: Final = 0.002
+# 99% of the requests must be ready to be sent this soon after their planned moment.
+LATE_S: Final = 0.001
 _END: Final = b"\r\n\r\n"
 
 # Gets the number of a request, the status and the body of its answer. Returns what to send next, which is not
@@ -32,15 +35,19 @@ Follow = Callable[[int, int, bytes], Sequence[bytes]]
 
 @dataclass(frozen=True, slots=True)
 class Times:
-    """Seconds for each request: from its planned moment to its answer, and to the moment it was sent."""
+    """Seconds for each request: from its planned moment to its answer, and until this process got to it."""
 
     answered: Floats
-    sent: Floats
+    ready: Floats
     lasted: float
 
 
 class Failed(Exception):
     """The server closed a connection, or did not answer in time."""
+
+
+class Disturbed(Failed):
+    """This process could not send in time, so nothing is known about the server."""
 
 
 @contextmanager
@@ -65,7 +72,10 @@ def message(path: str, body: bytes) -> bytes:
 async def send(
     port: int, requests: Sequence[bytes], rate: float, follow: Follow | None = None, *, seed: int = 1
 ) -> Times:
-    """Send all requests at ``rate`` per second on average, and wait for the answers."""
+    """Send all requests at ``rate`` per second on average, and wait for the answers.
+
+    Raises ``Disturbed`` if this process could not keep up with the plan.
+    """
     loop, done = asyncio.get_running_loop(), asyncio.Event()
     desk = _Desk(len(requests), follow, done)
     for _ in range(CONNECTIONS):
@@ -88,7 +98,12 @@ async def send(
     if desk.problem:
         raise Failed(desk.problem)
     moments = np.array(desk.planned)
-    return Times(np.array(desk.answered) - moments, np.array(desk.sent) - moments, max(desk.answered) - start)
+    ready = np.array(desk.ready) - moments
+    if (late := float(np.quantile(ready, 0.99))) > LATE_S:
+        raise Disturbed(
+            f"1% of the requests were sent over {late * 1000:.1f} ms late: the machine is too busy"
+        )
+    return Times(np.array(desk.answered) - moments, ready, max(desk.answered) - start)
 
 
 class _Desk:
@@ -96,7 +111,7 @@ class _Desk:
 
     def __init__(self, count: int, follow: Follow | None, done: asyncio.Event) -> None:
         self.planned: list[float] = []
-        self.sent, self.answered = [0.0] * count, [0.0] * count
+        self.ready, self.answered = [0.0] * count, [0.0] * count
         self.problem = ""
         self._follow, self._done, self._open = follow, done, count
         self._free: list[_Connection] = []
@@ -108,6 +123,7 @@ class _Desk:
         self._free.append(connection)
 
     def send(self, number: int, request: bytes) -> None:
+        self.ready[number] = time.perf_counter()
         self._waiting.append((number, request))
         if self._free:
             self._next(self._free.pop())
@@ -138,9 +154,7 @@ class _Desk:
             connection.close()
 
     def _next(self, connection: "_Connection") -> None:
-        number, request = self._waiting.popleft()
-        self.sent[number] = time.perf_counter()
-        connection.send(number, request)
+        connection.send(*self._waiting.popleft())
 
 
 class _Connection(asyncio.Protocol):
