@@ -1,0 +1,78 @@
+# What was counted before an ad request. The rules are in live_ranking/features/__init__.py.
+#
+# These are the features that a click model may choose from. The user tags are missing on purpose: they give the clicks
+# away (docs/ad-logs.md).
+
+[[feature]]
+name = "site_ads"
+event = "ad"
+per = ["site"]
+windows = { 1h = "5m", 24h = "2h", 3d = "12h" }
+combine = "count"
+
+[[feature]]
+name = "site_clicks"
+event = "click"
+per = ["site"]
+windows = { 24h = "2h", 3d = "12h" }
+combine = "count"
+
+[[feature]]
+name = "slot_ads"
+event = "ad"
+per = ["slot"]
+windows = { 24h = "2h", 3d = "12h" }
+combine = "count"
+
+[[feature]]
+name = "slot_clicks"
+event = "click"
+per = ["slot"]
+windows = { 24h = "2h", 3d = "12h" }
+combine = "count"
+
+# What the ads in a slot have cost.
+[[feature]]
+name = "slot_paid"
+event = "ad"
+per = ["slot"]
+windows = { 24h = "2h" }
+combine = "sum"
+value = "price"
+
+[[feature]]
+name = "creative_ads"
+event = "ad"
+per = ["creative"]
+windows = { 1h = "5m", 24h = "2h" }
+combine = "count"
+
+[[feature]]
+name = "creative_clicks"
+event = "click"
+per = ["creative"]
+windows = { 24h = "2h", 3d = "12h" }
+combine = "count"
+
+# Clicks on the ads of one campaign on one site. Recent ones count more.
+[[feature]]
+name = "campaign_site_clicks"
+event = "click"
+per = ["campaign", "site"]
+windows = { 3d = "6h" }
+combine = "fading"
+half_life = "1d"
+
+[[feature]]
+name = "viewer_ads"
+event = "ad"
+per = ["viewer"]
+windows = { 24h = "2h" }
+combine = "count"
+
+[[feature]]
+name = "viewer_waited"
+event = "ad"
+per = ["viewer"]
+windows = { 24h = "2h" }
+combine = "since"
