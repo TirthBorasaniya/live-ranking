@@ -5,8 +5,7 @@ import re
 import secrets
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -16,6 +15,7 @@ from live_ranking.feed.history import History, Reaction, Shown
 from live_ranking.feed.identity import Directory, Unverified, verify
 from live_ranking.feed.lists import VERSION, Entry, Lists, NoList
 from live_ranking.feed.privacy import privacy_page
+from live_ranking.serving.web import Request, Response
 
 log = logging.getLogger(__name__)
 
@@ -47,24 +47,6 @@ _POST: Final = re.compile(
     r"at://did:[a-z]+:[A-Za-z0-9._:%-]{1,200}/app\.bsky\.feed\.post/[A-Za-z0-9._:~-]{1,512}"
 )
 _REQUEST_ID: Final = re.compile(r"[0-9a-f]{32}")
-
-
-@dataclass(frozen=True, slots=True)
-class Request:
-    """``headers`` have lower-case names."""
-
-    method: str
-    path: str
-    query: Mapping[str, str] = field(default_factory=dict)
-    headers: Mapping[str, str] = field(default_factory=dict)
-    body: bytes = b""
-
-
-@dataclass(frozen=True, slots=True)
-class Response:
-    status: int
-    body: bytes
-    headers: Mapping[str, str] = field(default_factory=dict)
 
 
 class Refused(Exception):

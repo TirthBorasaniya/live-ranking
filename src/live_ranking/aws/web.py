@@ -18,8 +18,9 @@ from live_ranking.aws.settings import READER_KEY, secret, setting
 from live_ranking.feed.history import History
 from live_ranking.feed.identity import Directory
 from live_ranking.feed.lists import Lists, NoList
-from live_ranking.feed.service import FeedService, Request
+from live_ranking.feed.service import FeedService
 from live_ranking.objects import Bucket
+from live_ranking.serving.web import Request
 
 log = logs.set_up()
 

@@ -9,6 +9,7 @@ from live_ranking.feed import service as s
 from live_ranking.feed.history import History
 from live_ranking.feed.lists import Entry, Lists, compose, publish
 from live_ranking.objects import Folder
+from live_ranking.serving.web import Request
 from tests.helpers import START
 from tests.lexicon import check_input, check_output
 from tests.tokens import FakeDirectory, Reader
@@ -51,7 +52,7 @@ class Feed:
 
     def ask(self, *, signed: bool = True, languages: str = "", **query: str) -> tuple[int, dict[str, Any]]:
         headers = self.signed(s.SKELETON) if signed else {}
-        request = s.Request("GET", f"/xrpc/{s.SKELETON}", {"feed": FEED, **query}, headers)
+        request = Request("GET", f"/xrpc/{s.SKELETON}", {"feed": FEED, **query}, headers)
         if languages:
             headers["accept-language"] = languages
         answer = self.service.handle(request)
@@ -60,7 +61,7 @@ class Feed:
     def send(self, body: Any, *, signed: bool = True) -> tuple[int, dict[str, Any]]:
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         headers = self.signed(s.INTERACTIONS) if signed else {}
-        answer = self.service.handle(s.Request("POST", f"/xrpc/{s.INTERACTIONS}", {}, headers, data))
+        answer = self.service.handle(Request("POST", f"/xrpc/{s.INTERACTIONS}", {}, headers, data))
         return answer.status, json.loads(answer.body)
 
     def log(self) -> list[dict[str, Any]]:
@@ -224,24 +225,24 @@ def test_interactions_are_limited_and_need_proof(feed: Feed, monkeypatch: pytest
 def test_a_token_for_one_request_does_not_work_for_another(feed: Feed) -> None:
     headers = feed.signed(s.SKELETON)
     body = json.dumps({"interactions": [{"item": uri(1), "event": SEEN, "reqId": "0" * 32}]}).encode()
-    answer = feed.service.handle(s.Request("POST", f"/xrpc/{s.INTERACTIONS}", {}, headers, body))
+    answer = feed.service.handle(Request("POST", f"/xrpc/{s.INTERACTIONS}", {}, headers, body))
     assert answer.status == 401
     assert feed.log() == []
 
 
 def test_says_who_it_is(feed: Feed) -> None:
-    identity = json.loads(feed.service.handle(s.Request("GET", "/.well-known/did.json")).body)
+    identity = json.loads(feed.service.handle(Request("GET", "/.well-known/did.json")).body)
     assert identity["id"] == "did:web:feed.test"
     assert identity["service"] == [
         {"id": "#bsky_fg", "type": "BskyFeedGenerator", "serviceEndpoint": "https://feed.test"}
     ]
-    about = json.loads(feed.service.handle(s.Request("GET", f"/xrpc/{s.DESCRIBE}")).body)
+    about = json.loads(feed.service.handle(Request("GET", f"/xrpc/{s.DESCRIBE}")).body)
     check_output(s.DESCRIBE, about)
     assert about["feeds"] == [{"uri": FEED}]
 
 
 def test_the_privacy_notice_names_the_operator(feed: Feed) -> None:
-    answer = feed.service.handle(s.Request("GET", "/privacy"))
+    answer = feed.service.handle(Request("GET", "/privacy"))
     assert answer.headers["content-type"].startswith("text/html")
     assert b"https://bsky.app/profile/operator.test" in answer.body
 
@@ -253,7 +254,7 @@ def test_anything_else_is_not_found(feed: Feed) -> None:
         ("GET", "/readers/"),
         ("PUT", "/privacy"),
     ):
-        assert feed.service.handle(s.Request(method, path)).status == 404
+        assert feed.service.handle(Request(method, path)).status == 404
 
 
 def test_a_fault_inside_never_reaches_the_reader(feed: Feed, monkeypatch: pytest.MonkeyPatch) -> None:

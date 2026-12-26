@@ -8,6 +8,7 @@ dependencies = [
     "boto3>=1.42",
     "cryptography>=46",
     "duckdb>=1.4",
+    "h11>=0.16",
     "httpx>=0.28",
     "libipld>=3.3",
     "orjson>=3.11",
