@@ -1,11 +1,17 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from live_ranking import cli
 from live_ranking.events import HOUR_US, Event, SourceError, to_us
+from live_ranking.feed.check import MODERATION, PostCheck
+from live_ranking.feed.history import History, Reaction
+from live_ranking.objects import Folder
+from live_ranking.sources.archive import Plan, Quota
 from live_ranking.storage.store import HOUR, Store
 from tests.helpers import START, FakeSource, delete, post, reaction, tid
 
@@ -23,11 +29,15 @@ EVENTS = [
 
 class Shown(FakeSource):
     bytes_read, requests, quota_waits, quota_wait_s = 1_000_000, 7, 2, 34.4
+    quota = Quota(1_000_000_000, 2_000_000.0)
 
     def __init__(self, events: list[Event]) -> None:
         super().__init__(events)
 
     def close(self) -> None: ...
+
+    def plan(self, hours: list[datetime]) -> Plan:
+        return Plan(len(hours), 0, 15_400_000_000, 123_456)
 
 
 @pytest.fixture
@@ -70,6 +80,10 @@ def test_backfill_needs_a_key(run: Any, monkeypatch: pytest.MonkeyPatch) -> None
     code, report, _ = run("backfill", *HOURS, "--max-hours", "1")
     assert (code, report["collected_hours"], report["hours_left"]) == (0, 1, 1)
     assert (report["archive_requests"], report["quota_waits"], report["quota_wait_seconds"]) == (7, 2, 34)
+    code, plan, _ = run("backfill", *HOURS, "--dry-run")
+    assert (code, plan["hours"], plan["gigabytes_to_download"]) == (0, 2, 15.4)
+    assert plan["hours_needed_at_that_quota"] == 2.0
+    assert run("status")[1]["complete_hours"] == 1
     code, compared, _ = run("verify", "--hour", START.isoformat(), "--against", "archive")
     assert (code, compared["matches"], compared["archive_requests"]) == (0, True, 7)
 
@@ -99,6 +113,66 @@ def test_verify_finds_records_that_one_side_lacks(run: Any, monkeypatch: pytest.
     code, different, _ = run("verify", "--hour", START.isoformat())
     assert (code, different["matches"], different["missing_here"]) == (1, False, 0)
     assert different["missing_there"] > 30
+
+
+def test_rank_publishes_a_list_once_per_hour(run: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def bluesky(request: httpx.Request) -> httpx.Response:
+        uris = request.url.params.get_list("uris")
+        posts = [{"uri": uri, "labels": [], "author": {"labels": []}} for uri in uris]
+        return httpx.Response(200, json={"posts": posts}, headers={"atproto-content-labelers": MODERATION})
+
+    monkeypatch.setattr(cli, "PostCheck", lambda: PostCheck(transport=httpx.MockTransport(bluesky)))
+    monkeypatch.setattr("live_ranking.feed.popular.MIN_LIKERS", 0)
+    code, _, log = run("rank")
+    assert (code, "no hour has been collected" in log) == (1, True)
+    run("collect", *HOURS)
+    code, _, log = run("rank")
+    assert (code, "no post passed" in log) == (1, True), "nobody liked these posts"
+
+
+def test_forget_needs_the_key_and_removes_a_reader(
+    run: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, _, log = run("forget", "did:web:reader.test")
+    assert (code, cli.READER_KEY_VARIABLE in log) == (1, True)
+    monkeypatch.setenv(cli.READER_KEY_VARIABLE, "k" * 48)
+    files = Folder(tmp_path / "data")
+    history = History(files, b"k" * 48)
+    history.reacted("did:web:reader.test", START, [Reaction("seen", "at://a", "0" * 32)])
+    assert run("forget", "did:web:reader.test")[1]["readers_forgotten"] == 1
+    assert run("forget", "did:web:reader.test")[1]["readers_forgotten"] == 0
+    assert files.folders("readers/") == []
+
+
+def test_publish_and_withdraw_need_a_password_and_no_store(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Known:
+        feed_uri = "at://operator/app.bsky.feed.generator/popular-now"
+
+        def __init__(self, handle: str, password: str) -> None:
+            assert (handle, password) == ("operator.test", "app-password")
+
+        def close(self) -> None: ...
+
+        def withdraw(self) -> None: ...
+
+        def publish(self, hostname: str) -> str:
+            return f"https://bsky.test/{hostname}"
+
+    monkeypatch.setattr(cli, "Account", Known)
+    monkeypatch.delenv(cli.PASSWORD_VARIABLE, raising=False)
+    monkeypatch.delenv("LIVE_RANKING_DATA_DIR", raising=False)
+    publish = ["publish", "--handle", "operator.test", "--service", "feed.test"]
+    assert cli.main(publish) == 1
+    assert cli.PASSWORD_VARIABLE in capsys.readouterr().err
+    monkeypatch.setenv(cli.PASSWORD_VARIABLE, "app-password")
+    assert cli.main(publish) == 0
+    assert json.loads(capsys.readouterr().out)["feed"] == "https://bsky.test/feed.test"
+    assert cli.main(["withdraw", "--handle", "operator.test"]) == 0
+    assert "withdrawn" in capsys.readouterr().out
+    assert cli.main(["status"]) == 1
+    assert "--data-dir or --bucket" in capsys.readouterr().err
 
 
 def test_verify_needs_a_stored_hour(run: Any) -> None:

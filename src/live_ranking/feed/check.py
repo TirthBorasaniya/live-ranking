@@ -1,0 +1,88 @@
+"""Asks Bluesky which candidate posts still exist and are safe to show to everyone.
+
+The tables are up to an hour old, and moderators label most unsafe posts themselves. So the last word on every
+post comes from the service that will show it.
+"""
+
+import logging
+import time
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from itertools import batched
+from typing import Any, Final
+
+import httpx
+
+from live_ranking.feed.popular import UNSAFE
+from live_ranking.sources.retry import backoff
+
+log = logging.getLogger(__name__)
+
+APPVIEW: Final = "https://public.api.bsky.app"
+MODERATION: Final = "did:plc:ar7c4by46qjdydhdevvrndac"  # Bluesky's own moderation service
+BATCH: Final = 25
+AT_ONCE: Final = 4
+ATTEMPTS: Final = 4
+
+
+class CheckFailed(Exception):
+    """The posts could not be checked. An unchecked list must not be published."""
+
+
+class PostCheck:
+    """Looks posts up in Bluesky's public API, which needs no account."""
+
+    def __init__(
+        self, *, transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep
+    ) -> None:
+        self._http = httpx.Client(
+            base_url=f"{APPVIEW}/xrpc/", timeout=httpx.Timeout(15, connect=5), transport=transport
+        )
+        self._sleep = sleep
+        self.dropped: Counter[str] = Counter()
+
+    def close(self) -> None:
+        self._http.close()
+
+    def passed(self, uris: Iterable[str]) -> set[str]:
+        """Return the posts that exist and are safe to show, going by their labels and their author's."""
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            answers = list(pool.map(self._ask, batched(uris, BATCH, strict=False)))
+        kept = set()
+        for asked, posts in answers:
+            found = {post["uri"]: post for post in posts}
+            for uri in asked:
+                reason = _reason(found.get(uri))
+                if reason:
+                    self.dropped[reason] += 1
+                else:
+                    kept.add(uri)
+        return kept
+
+    def _ask(self, uris: Sequence[str]) -> tuple[Sequence[str], list[dict[str, Any]]]:
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                response = self._http.get("app.bsky.feed.getPosts", params=[("uris", uri) for uri in uris])
+                response.raise_for_status()
+                if MODERATION not in response.headers.get("atproto-content-labelers", ""):
+                    raise CheckFailed("Bluesky answered without its moderation labels")
+                return uris, list(response.json()["posts"])
+            except (httpx.HTTPError, ValueError, KeyError) as error:
+                if attempt == ATTEMPTS:
+                    raise CheckFailed(f"Bluesky did not answer: {type(error).__name__}") from error
+                self._sleep(backoff(attempt))
+        raise AssertionError("unreachable")
+
+
+def _reason(post: dict[str, Any] | None) -> str | None:
+    """Return why a post may not be listed, or None if it may."""
+    if post is None:
+        return "gone"
+    labels = [*(post.get("labels") or []), *(post["author"].get("labels") or [])]
+    if any(label.get("src") == MODERATION for label in labels):
+        return "labelled by moderation"
+    # Authors also label themselves with harmless things, such as being a bot.
+    if any(label.get("val") in UNSAFE for label in labels):
+        return "labelled by the author"
+    return None

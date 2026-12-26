@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from datetime import timedelta
 
-from live_ranking.events import POST, Event, HourUnavailable, SourceError, to_us
+from live_ranking.events import POST, Event, HourUnavailable, SourceBusy, SourceError, to_us
 from live_ranking.jobs import LIVE_WINDOW, archive_hours, fill, live_hours
 from live_ranking.storage.store import HOUR, Store
 from tests.helpers import START, FakeSource, delete, post, tid, write
@@ -38,12 +38,25 @@ def test_the_live_window_ends_before_the_stream_forgets(store: Store) -> None:
 
 
 def test_the_archive_is_read_newest_day_first(store: Store) -> None:
-    now = START.replace(hour=0) + timedelta(hours=2, minutes=5)
-    hours = archive_hours(store, now, days=2)
     midnight = START.replace(hour=0)
+    hours = archive_hours(store, midnight + LIVE_WINDOW + timedelta(hours=1, minutes=5), days=2)
     assert len(hours) == 48
     assert hours[:3] == [midnight, midnight + HOUR, midnight - timedelta(days=1)]
     assert hours[-1] == midnight - timedelta(days=1) - HOUR
+
+
+def test_every_missing_hour_belongs_to_exactly_one_source(store: Store) -> None:
+    now = START + timedelta(minutes=30)
+    live, old = live_hours(store, now), archive_hours(store, now, days=3)
+    assert not set(live) & set(old)
+    assert max(old) + HOUR == min(live)
+
+
+def test_a_busy_source_ends_the_run_without_blaming_the_hour(store: Store) -> None:
+    hours = [START + HOUR * n for n in range(4)]
+    report = fill(store, source(4, failing={T + 2 * H: SourceBusy("quota")}), hours)
+    assert (report.collected, report.failed) == (hours[:2], [])
+    assert (report.left, report.stopped) == (2, "source busy")
 
 
 def test_an_unavailable_hour_does_not_block_the_next(store: Store) -> None:

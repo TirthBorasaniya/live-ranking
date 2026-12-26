@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
-from live_ranking.events import HourUnavailable, Source, SourceError
+from live_ranking.events import HourUnavailable, Source, SourceBusy, SourceError
 from live_ranking.rows import HourRows, TooManyRejects
 from live_ranking.storage.schema import SCHEMAS
 from live_ranking.storage.store import HOUR, HourEntry, Store, floor_hour, missing_hours
@@ -49,8 +49,11 @@ def live_hours(store: Store, now: datetime) -> list[datetime]:
 
 
 def archive_hours(store: Store, now: datetime, days: int) -> list[datetime]:
-    """Return the missing hours of the last ``days`` days: newest day first, in order within a day."""
-    last = floor_hour(now - SETTLE)
+    """Return the missing hours of the last ``days`` days: newest day first, in order within a day.
+
+    Hours that are still on the live stream are left to it. The archive gets them some time later.
+    """
+    last = floor_hour(now - LIVE_WINDOW) + HOUR
     missing = missing_hours(store.ledger(), last - timedelta(days=days), last)
     return sorted(missing, key=lambda hour: (-hour.toordinal(), hour))
 
@@ -86,6 +89,10 @@ def fill(
             log.warning("hour unavailable", extra={"hour": hour.isoformat(), "reason": str(error)})
             report.unavailable.append(hour)
             continue
+        except SourceBusy as error:
+            log.info("source busy", extra={"hour": hour.isoformat(), "reason": str(error)})
+            report.left, report.stopped = len(pending) - number, "source busy"
+            break
         except (SourceError, TooManyRejects) as error:
             log.error(
                 "hour failed",

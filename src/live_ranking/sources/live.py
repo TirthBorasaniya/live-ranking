@@ -18,6 +18,8 @@ from live_ranking.sources.retry import ATTEMPTS, backoff
 
 log = logging.getLogger(__name__)
 
+# The first one is read. The second one is only used to check it.
+HOSTS: Final = ("jetstream.us-west.bsky.network", "jetstream.us-east.bsky.network")
 METHOD: Final = "network.bsky.jetstream.subscribeEvents"
 PROTOCOL: Final = "xrpc.v1.json"
 IDLE_S: Final = 30.0

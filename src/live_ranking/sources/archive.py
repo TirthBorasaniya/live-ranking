@@ -7,14 +7,15 @@ rewrites segments to remove deleted records, so each request names the version t
 
 import logging
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 import httpx
 
-from live_ranking.events import Event, HourUnavailable, SourceError
+from live_ranking.events import HOUR_US, Event, HourUnavailable, SourceBusy, SourceError, to_us
 from live_ranking.sources.retry import ATTEMPTS, backoff
 from live_ranking.sources.segment import (
     HEADER_BYTES,
@@ -43,9 +44,31 @@ class _Rewritten(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Segment:
+    """One file. It holds events of all kinds, not only those that this project stores."""
+
     name: str
     min_seen_us: int
     max_seen_us: int
+    size: int = 0
+    events: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Quota:
+    """How much a key may download: ``burst`` bytes at once, which refill at ``per_second``."""
+
+    burst: int
+    per_second: float
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    """What reading some hours will take, estimated from the list of segments."""
+
+    hours: int
+    missing_from_archive: int
+    download_bytes: int
+    events: int
 
 
 class ArchiveSource:
@@ -58,12 +81,16 @@ class ArchiveSource:
         host: str,
         api_key: str,
         *,
+        patience_s: float = MAX_QUOTA_WAIT_S,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """``patience_s`` limits the time spent on waiting for the byte quota, over all hours together."""
         if not api_key:
             raise SourceError("the archive needs an API key")
         self.host = host
+        self.quota: Quota | None = None
+        self._patience_s = patience_s
         self.bytes_read = self.requests = self.quota_waits = 0
         self.quota_wait_s = 0.0
         self._sleep = sleep
@@ -97,6 +124,23 @@ class ArchiveSource:
                 log.info("reading the segments again", extra={"reason": str(error)})
                 self._segments, self._indexes = [], {}
                 self._sleep(backoff(attempt))
+
+    def plan(self, hours: Sequence[datetime]) -> Plan:
+        """Estimate the download for some hours. Reads only the list of segments."""
+        starts = [to_us(hour) for hour in hours]
+        segments = self._list(max(starts, default=0) + HOUR_US)
+        first, last = (segments[0].min_seen_us, segments[-1].max_seen_us) if segments else (0, 0)
+        size = events = 0.0
+        for segment in segments:
+            span = max(1, segment.max_seen_us - segment.min_seen_us)
+            wanted = sum(
+                max(0, min(segment.max_seen_us, start + HOUR_US) - max(segment.min_seen_us, start))
+                for start in starts
+            )
+            size += segment.size * min(1.0, wanted / span)
+            events += segment.events * min(1.0, wanted / span)
+        missing = sum(not first <= start <= last - HOUR_US for start in starts)
+        return Plan(len(starts), missing, round(size), round(events))
 
     def _read(self, start_us: int, end_us: int, after_seq: int) -> Iterator[Event]:
         segments = self._list(end_us)
@@ -137,8 +181,12 @@ class ArchiveSource:
                 )
                 try:
                     found += [
-                        Segment(s["name"], s["minWitnessedAt"], s["maxWitnessedAt"]) for s in page["segments"]
-                    ]
+                        Segment(
+                            s["name"], s["minWitnessedAt"], s["maxWitnessedAt"],
+                            int(s.get("sizeBytes", 0)), int(s.get("eventCount", 0)),
+                        )
+                        for s in page["segments"]
+                    ]  # fmt: skip
                 except (KeyError, TypeError) as error:
                     raise SourceError("the segment list has an unexpected shape") from error
                 cursor = page.get("cursor")
@@ -184,7 +232,7 @@ class ArchiveSource:
     def _range(self, segment: Segment, version: str | None, start: int, end: int) -> tuple[bytes, str | None]:
         """Return bytes [start, end) of a segment and its version tag, resuming after interruptions."""
         data, size = bytearray(), end - start
-        failures, waited = 0, 0.0
+        failures = 0
         while len(data) < size:
             before = len(data)
             try:
@@ -197,12 +245,7 @@ class ArchiveSource:
                         self.bytes_read += len(chunk)
                 if len(data) < size:
                     raise httpx.RemoteProtocolError("the answer ended early")
-            except _Quota as quota:
-                waited += quota.seconds
-                if waited > MAX_QUOTA_WAIT_S:
-                    raise SourceError(
-                        "the archive kept refusing for an hour because of its byte quota"
-                    ) from quota
+            except _QuotaUsedUp as quota:
                 self._wait_for_quota(quota)
             except httpx.TransportError as error:
                 failures = 1 if len(data) > before else failures + 1
@@ -225,6 +268,7 @@ class ArchiveSource:
         method, params = "network.bsky.jetstream.getSegment", {"name": segment.name}
         self.requests += 1
         with self._http.stream("GET", method, params=params, headers=headers) as response:
+            self._note_quota(response)
             code = response.status_code
             if code in (404, 416):
                 raise _Rewritten(f"a segment, or a part of it, is gone (HTTP {code})")
@@ -241,14 +285,12 @@ class ArchiveSource:
             self.requests += 1
             try:
                 response = self._http.get(method, params=params)
+                self._note_quota(response)
                 _raise_for_status(response)
                 self.bytes_read += len(response.content)
                 body = response.json()
                 break
-            except _Quota as quota:
-                failures += 1
-                if failures >= ATTEMPTS:
-                    raise SourceError("the archive kept refusing because of its byte quota") from quota
+            except _QuotaUsedUp as quota:
                 self._wait_for_quota(quota)
             except (httpx.TransportError, ValueError) as error:
                 failures += 1
@@ -260,14 +302,27 @@ class ArchiveSource:
             raise SourceError("the archive returned an unexpected answer")
         return body
 
-    def _wait_for_quota(self, quota: "_Quota") -> None:
+    def _note_quota(self, response: httpx.Response) -> None:
+        """Remember what the host says about the quota of this key. It does so in every answer."""
+        try:
+            burst, refill, period = (
+                int(response.headers[f"headwind-quota-{name}"])
+                for name in ("burst-bytes", "refill-bytes", "refill-period-seconds")
+            )
+            self.quota = Quota(burst, refill / period)
+        except (KeyError, ValueError, ZeroDivisionError):
+            pass
+
+    def _wait_for_quota(self, quota: "_QuotaUsedUp") -> None:
+        if self.quota_wait_s + quota.seconds > self._patience_s:
+            raise SourceBusy("the byte quota of the archive is used up") from quota
         self.quota_waits += 1
         self.quota_wait_s += quota.seconds
         log.info("waiting for the archive's byte quota", extra={"seconds": round(quota.seconds)})
         self._sleep(quota.seconds)
 
 
-class _Quota(Exception):
+class _QuotaUsedUp(Exception):
     def __init__(self, seconds: float) -> None:
         super().__init__(f"quota used up, retry in {seconds:.0f} s")
         self.seconds = seconds
@@ -286,7 +341,7 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise SourceError(f"{refused} (HTTP {code})")
     if code == 429:
         header = response.headers.get("Retry-After", "")
-        raise _Quota(min(600.0, max(1.0, float(header) if header.isdecimal() else 5.0)))
+        raise _QuotaUsedUp(min(600.0, max(1.0, float(header) if header.isdecimal() else 5.0)))
     if code >= 500:
         raise httpx.RemoteProtocolError(f"HTTP {code}")
     if code >= 400:

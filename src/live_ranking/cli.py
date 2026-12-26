@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import logging
 import os
 import resource
 import sys
@@ -15,56 +14,56 @@ from typing import Any, Final
 
 from pyiceberg.exceptions import CommitFailedException, ValidationException
 
+from live_ranking import logs
 from live_ranking.events import HourUnavailable, Source, SourceError
+from live_ranking.feed.check import CheckFailed, PostCheck
+from live_ranking.feed.history import History
+from live_ranking.feed.publish import Account, NotPublished
+from live_ranking.feed.upkeep import NothingToShow, refresh_list
 from live_ranking.jobs import archive_hours, fill, live_hours
 from live_ranking.rows import TooManyRejects
 from live_ranking.sources.archive import ArchiveSource
-from live_ranking.sources.live import LiveSource
+from live_ranking.sources.live import HOSTS, LiveSource
 from live_ranking.storage.purge import GRACE, StorageDamaged, purge
 from live_ranking.storage.schema import SCHEMAS
 from live_ranking.storage.store import HOUR, StorageFull, Store, missing_hours
 from live_ranking.verify import compare_hour
 
-HOSTS: Final = ("jetstream.us-west.bsky.network", "jetstream.us-east.bsky.network")
 KEY_VARIABLE: Final = "JETSTREAM_API_KEY"
+PASSWORD_VARIABLE: Final = "BLUESKY_APP_PASSWORD"  # noqa: S105
+READER_KEY_VARIABLE: Final = "LIVE_RANKING_READER_KEY"
+
+
+class Usage(Exception):
+    """The command lacks something that it needs."""
+
+
 EXPECTED: Final = (
+    Usage,
     SourceError,
     HourUnavailable,
     TooManyRejects,
     StorageFull,
     StorageDamaged,
+    CheckFailed,
+    NothingToShow,
+    NotPublished,
     # Another job changed the same data first. The work is still marked as open, so the next run repeats it.
     CommitFailedException,
     ValidationException,
 )
 
-log = logging.getLogger("live_ranking")
-
-
-class JsonLines(logging.Formatter):
-    """One JSON object per line, with the values passed in ``extra``."""
-
-    _standard = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
-
-    def format(self, record: logging.LogRecord) -> str:
-        extra = {key: value for key, value in vars(record).items() if key not in self._standard}
-        moment = datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds")
-        return json.dumps(
-            {"time": moment, "level": record.levelname, "event": record.getMessage(), **extra}, default=str
-        )
-
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one command. Returns 0 on success and 1 if the work is incomplete or a check failed."""
     options = _parser().parse_args(argv)
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(JsonLines())
-    log.handlers[:] = [handler]
-    log.setLevel(logging.INFO)
-    log.propagate = False
+    log = logs.set_up()
     try:
-        with Store.local(options.data_dir, max_bytes=int(options.max_gb * 1e9)) as store:
-            ok, result = options.run(store, options)
+        if options.offline:
+            ok, result = options.run(options)
+        else:
+            with _open(options) as store:
+                ok, result = options.run(store, options)
     except EXPECTED as error:
         log.error(
             "command failed",
@@ -73,6 +72,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     print(json.dumps(result | {"peak_memory_mb": _peak_memory_mb()}, indent=2, default=str))
     return 0 if ok else 1
+
+
+def _open(options: argparse.Namespace) -> Store:
+    """Open the store on AWS if a bucket is given, and the local one otherwise."""
+    limit = int(options.max_gb * 1e9)
+    if options.bucket:
+        return Store.on_aws(options.bucket, options.database, options.region, max_bytes=limit)
+    if options.data_dir is None:
+        raise Usage("give --data-dir or --bucket")
+    return Store.local(options.data_dir, max_bytes=limit)
+
+
+def _required(variable: str, purpose: str) -> str:
+    value = os.environ.get(variable, "").strip()
+    if not value:
+        raise Usage(f"set {variable} {purpose}")
+    return value
 
 
 def _peak_memory_mb() -> int:
@@ -88,8 +104,29 @@ def _collect(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str,
 def _backfill(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
     hours = options.hour or archive_hours(store, datetime.now(UTC), options.days)
     with closing(_archive(options.host)) as source:
+        if options.dry_run:
+            return True, _backfill_plan(source, hours[: options.max_hours])
         complete, result = _fill(store, source, hours, options)
         return complete, result | _archive_use(source)
+
+
+def _backfill_plan(source: ArchiveSource, hours: list[datetime]) -> dict[str, Any]:
+    """Say how much a backfill would download, and how long the quota of the key makes it take at least."""
+    plan, quota = source.plan(hours), source.quota
+    result: dict[str, Any] = {
+        "hours": plan.hours,
+        "hours_not_in_the_archive": plan.missing_from_archive,
+        "gigabytes_to_download": round(plan.download_bytes / 1e9, 1),
+        "events_in_the_archive": plan.events,
+    }
+    if quota:
+        waiting = max(0, plan.download_bytes - quota.burst) / quota.per_second
+        result |= {
+            "quota_burst_gigabytes": round(quota.burst / 1e9, 1),
+            "quota_megabytes_per_second": round(quota.per_second / 1e6, 1),
+            "hours_needed_at_that_quota": round(waiting / 3600, 1),
+        }
+    return result
 
 
 def _fill(
@@ -162,14 +199,37 @@ def _archive_use(source: ArchiveSource) -> dict[str, Any]:
         "archive_requests": source.requests,
         "quota_waits": source.quota_waits,
         "quota_wait_seconds": round(source.quota_wait_s),
+        "quota": asdict(source.quota) if source.quota else None,
     }
 
 
 def _archive(host: str) -> ArchiveSource:
-    key = os.environ.get(KEY_VARIABLE, "").strip()
-    if not key:
-        raise SourceError(f"set {KEY_VARIABLE} to read the archive")
-    return ArchiveSource(host, key)
+    return ArchiveSource(host, _required(KEY_VARIABLE, "to read the archive"))
+
+
+def _rank(store: Store, _options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    with closing(PostCheck()) as check:
+        return True, refresh_list(store, check)
+
+
+def _forget(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    key = _required(READER_KEY_VARIABLE, "to find the records of a reader")
+    return True, {"readers_forgotten": History(store.objects, key.encode()).forget([options.did])}
+
+
+def _publish(options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    with closing(_account(options)) as account:
+        return True, {"feed": account.publish(options.service)}
+
+
+def _withdraw(options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    with closing(_account(options)) as account:
+        account.withdraw()
+        return True, {"withdrawn": account.feed_uri}
+
+
+def _account(options: argparse.Namespace) -> Account:
+    return Account(options.handle, _required(PASSWORD_VARIABLE, "to an app password of the account"))
 
 
 def _whole_hour(text: str) -> datetime:
@@ -185,17 +245,22 @@ def _whole_hour(text: str) -> datetime:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="live-ranking", description=__doc__)
-    folder = os.environ.get("LIVE_RANKING_DATA_DIR")
+    variables = os.environ
+    folder = variables.get("LIVE_RANKING_DATA_DIR")
+    parser.add_argument("--data-dir", type=Path, default=folder, help="or LIVE_RANKING_DATA_DIR")
     parser.add_argument(
-        "--data-dir", type=Path, default=folder, required=folder is None, help="or LIVE_RANKING_DATA_DIR"
+        "--bucket", default=variables.get("LIVE_RANKING_BUCKET"), help="use the store in this S3 bucket"
     )
+    parser.add_argument("--database", default=variables.get("LIVE_RANKING_DATABASE", "live_ranking"))
+    parser.add_argument("--region", default=variables.get("AWS_REGION", "us-east-2"))
     parser.add_argument(
         "--max-gb",
         type=float,
-        default=float(os.environ.get("LIVE_RANKING_MAX_GB", "5")),
+        default=float(variables.get("LIVE_RANKING_MAX_GB", "5")),
         help="stop writing at this size",
     )
     parser.add_argument("--host", choices=HOSTS, default=HOSTS[0])
+    parser.set_defaults(offline=False)
     commands = parser.add_subparsers(dest="command", required=True)
 
     def filling(name: str, run: Any, text: str, budget: float | None) -> argparse.ArgumentParser:
@@ -213,6 +278,7 @@ def _parser() -> argparse.ArgumentParser:
     filling("collect", _collect, "store missing hours from the live stream", 12)
     backfill = filling("backfill", _backfill, "store older hours from the archive (needs an API key)", None)
     backfill.add_argument("--days", type=int, default=90)
+    backfill.add_argument("--dry-run", action="store_true", help="only say how much there is to download")
     command = commands.add_parser("purge", help="remove deleted records and expired hours from storage")
     command.add_argument("--all", action="store_true", help="purge every hour, not only those that are due")
     command.add_argument(
@@ -230,6 +296,17 @@ def _parser() -> argparse.ArgumentParser:
         "--minutes", type=int, choices=range(5, 61), default=60, metavar="5-60", help="compare only the start"
     )
     command.set_defaults(run=_verify)
+    commands.add_parser("rank", help="publish a new list of popular posts").set_defaults(run=_rank)
+    command = commands.add_parser("forget", help="remove everything recorded about one reader")
+    command.add_argument("did", help="account id, such as did:plc:...")
+    command.set_defaults(run=_forget)
+    command = commands.add_parser("publish", help="announce the feed on Bluesky, or move it to a new service")
+    command.add_argument("--handle", required=True, help="Bluesky handle of the account that owns the feed")
+    command.add_argument("--service", required=True, help="host name of the feed service")
+    command.set_defaults(run=_publish, offline=True)
+    command = commands.add_parser("withdraw", help="remove the feed from Bluesky")
+    command.add_argument("--handle", required=True, help="Bluesky handle of the account that owns the feed")
+    command.set_defaults(run=_withdraw, offline=True)
     return parser
 
 

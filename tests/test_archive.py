@@ -1,11 +1,13 @@
 import hashlib
 import json
 from collections.abc import Callable
+from datetime import timedelta
+from typing import Any
 
 import httpx
 import pytest
 
-from live_ranking.events import HOUR_US, Event, HourUnavailable, SourceError, to_us
+from live_ranking.events import HOUR_US, Event, HourUnavailable, SourceBusy, SourceError, to_us
 from live_ranking.sources import archive as a
 from tests.helpers import START, post, tid
 from tests.segments import encode_segment
@@ -36,11 +38,11 @@ class Host:
         self.faults: list[Callable[[httpx.Request], httpx.Response | None]] = []
         self.page = 2
         self.tags = TAGS[0]
+        self.headers: dict[str, str] = {}
 
-    def source(self, key: str = KEY) -> a.ArchiveSource:
-        return a.ArchiveSource(
-            "archive.test", key, transport=httpx.MockTransport(self.handle), sleep=self.sleeps.append
-        )
+    def source(self, key: str = KEY, **options: Any) -> a.ArchiveSource:
+        transport = httpx.MockTransport(self.handle)
+        return a.ArchiveSource("archive.test", key, transport=transport, sleep=self.sleeps.append, **options)
 
     def rewrite(self, name: str, events: list[Event], checksum: int) -> None:
         self.files[name] = (encode_segment(events, checksum=checksum, per_block=3), events)
@@ -52,7 +54,9 @@ class Host:
             return httpx.Response(401, json={"error": "invalid bearer credential"})
         if self.faults and (answer := self.faults.pop(0)(request)):
             return answer
-        return self.answer(request)
+        answer = self.answer(request)
+        answer.headers.update(self.headers)
+        return answer
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("listSegments"):
@@ -64,6 +68,8 @@ class Host:
                     "checksum": self.checksum(name),
                     "minWitnessedAt": min(e.seen_us for e in self.files[name][1]),
                     "maxWitnessedAt": max(e.seen_us for e in self.files[name][1]),
+                    "sizeBytes": len(self.files[name][0]),
+                    "eventCount": len(self.files[name][1]),
                 }
                 for name in names
             ]
@@ -213,9 +219,36 @@ def test_waits_for_the_quota_as_long_as_the_host_asks(host: Host) -> None:
 def test_gives_up_when_the_quota_never_returns(host: Host) -> None:
     source = host.source()
     host.faults = [lambda _: None] * 2 + [lambda _: httpx.Response(429, headers={"Retry-After": "9999"})] * 50
-    with pytest.raises(SourceError, match="quota"):
+    with pytest.raises(SourceBusy, match="quota"):
         seqs(source)
     assert sum(host.sleeps) <= a.MAX_QUOTA_WAIT_S
+
+
+def test_waits_only_as_long_as_the_caller_can(host: Host) -> None:
+    source = host.source(patience_s=20)
+    host.faults = [lambda _: httpx.Response(429, headers={"Retry-After": "15"})] * 2
+    with pytest.raises(SourceBusy):
+        seqs(source)
+    assert host.sleeps == [15.0]
+
+
+def test_reports_the_quota_that_the_host_names(host: Host) -> None:
+    named = {"burst-bytes": "1000000000", "refill-bytes": "120000000", "refill-period-seconds": "60"}
+    host.headers = {f"headwind-quota-{name}": value for name, value in named.items()}
+    source = host.source()
+    assert source.quota is None
+    seqs(source)
+    assert source.quota == a.Quota(1_000_000_000, 2_000_000.0)
+
+
+def test_plans_a_download_without_starting_it(host: Host) -> None:
+    source, sizes = host.source(), [len(data) for data, _ in host.files.values()]
+    plan = source.plan([START, START + timedelta(days=400)])
+    assert (plan.hours, plan.missing_from_archive) == (2, 1)
+    # The first hour takes the first file and half of the second one.
+    assert plan.events == pytest.approx(60, abs=2)
+    assert plan.download_bytes == pytest.approx(sizes[0] + sizes[1] / 2, rel=0.05)
+    assert all(request.url.path.endswith("listSegments") for request in host.requests)
 
 
 def test_server_errors_are_retried_a_bounded_number_of_times(host: Host) -> None:
