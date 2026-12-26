@@ -230,3 +230,54 @@
 - **Alternatives.** Counters of every strategy's own ads would be exact, but differ in size from those that the model
   learned from.
 - **Consequences.** The logs cannot show whether fresh counters help.
+
+## 24. Bid the chance of a click times a factor
+
+- **Context.** A campaign wants as many clicks as its budget can buy. The winner of an auction pays the second-highest
+  bid.
+- **Decision.** The bid is the chance of a click times one factor for all ads of a campaign. The factor starts as the
+  one that would have spent the budget on the days before.
+- **Alternatives.** A fixed bid buys less than half of the clicks with 1/8 of the usual cost. A curved formula has
+  little to add: if ads are cheap compared with the budget, the plain product [comes close to the
+  best](https://arxiv.org/abs/1810.10661) in such auctions.
+- **Consequences.** On a day that differs from the ones before, the first factor is wrong. The pace has to correct it.
+
+## 25. Pace by requests, not by the clock
+
+- **Context.** Campaigns start and stop at any hour. On 10 June 2013, all requests of one campaign came within one hour.
+- **Decision.** The share of the money that is left is compared with the share of the usual requests that is still to
+  come, after every thousandth of them. The factor follows the ratio, within limits.
+- **Alternatives.** A plan for the hours of the day runs into nothing when a campaign stops early. Looking every five
+  minutes was too slow for the rush of 10 June.
+- **Consequences.** The pace buys 5% more clicks with 1/8 of the usual cost. On days with fewer requests than usual,
+  money is left: 8% on average.
+
+## 26. Budgets come from the days before
+
+- **Context.** In a replay it is easy to define a budget as a share of what the day really cost. A bidder would then
+  know in the morning how much the day will bring.
+- **Decision.** A budget is a share of the usual cost of a day before, and the same for every day.
+- **Alternatives.** Published results use a share of what the test really cost. That is needed only to compare with
+  them.
+- **Consequences.** Strategies are also tested on how they deal with unusual days.
+
+## 27. Do not correct bids for what the price says
+
+- **Context.** On cheap ads the model predicts too many clicks. Other bidders seem to know why nobody wants them. A
+  small budget buys mostly such ads.
+- **Decision.** Bids ignore it. The moving level sees only the ads that were bought, so it corrects much of the error on
+  its own.
+- **Alternatives.** The price is known once an ad is won, so a bidder can bid the highest price at which the ad would
+  still be worth it. With 1/8 of the usual cost, this changes the clicks by -0.1% (-1.4% to +1.2%).
+- **Consequences.** For the ads that it buys, the strategy expects 8% too many clicks. The correction would lower this
+  to 4%. With a level that stands still, it would be 19%, with as many clicks bought.
+
+## 28. Answer bids in one thread
+
+- **Context.** A bid must be ready within 5 ms for 99% of the requests. All bids of a campaign share its budget.
+- **Decision.** One process with one thread answers over plain HTTP. `h11`, which was installed already, reads and
+  writes the messages.
+- **Alternatives.** A framework with faster parsers brings several packages for speed that is not needed. Several
+  processes would have to agree on the budget after every purchase.
+- **Consequences.** If one process is too slow, campaigns can be divided among several. Bids that are open at the same
+  moment do not know of each other, so together they can exceed the end of a budget by a few ads.

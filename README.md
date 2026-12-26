@@ -57,8 +57,8 @@ alarm arrives.
 ## Ads module
 
 `ad_bidding` predicts clicks and spends a budget on ads, tested offline on public auction logs. It shares the feature
-definitions and the learning code, and later the serving code, with the Bluesky ranking. So far it loads the logs,
-defines the features, and chooses a click model.
+definitions, the learning code and the web server with the Bluesky ranking. The click model and the way to bid are
+chosen. The test on the last days is still to come.
 
 | Command | Purpose |
 |---|---|
@@ -66,6 +66,8 @@ defines the features, and chooses a click model.
 | `leak` | Show that the user tags in the logs give the clicks away |
 | `parity --start 2013-06-12` | Compute the features of training days with both engines and compare them |
 | `compare` | Compare four kinds of click models on days before the test days, and choose one |
+| `strategies` | Compare four ways to bid on the same days, and choose one |
+| `speed` | Measure how long a bid takes, from the request to the answer, at rising load |
 
 [docs/ads-protocol.md](docs/ads-protocol.md) says what the test on the last days will do. It was fixed before any of
 them was read.
@@ -106,6 +108,19 @@ better.
 With a level that follows the clicks, the model predicted 2% too few clicks in June and 6% too many in October.
 On ads that cost little it predicts 64% too many, and on the most expensive ones 17% too few.
 
+**Paced bids buy more than twice as many clicks as a fixed bid.** Four ways to bid were [compared](results/bids.json) on
+the same ads, all with the same budget. It is a share of what the campaigns usually spend in a day.
+
+| Budget | Fixed bid | Linear bid | Paced bid (used) |
+|---|---|---|---|
+| 1/2 | 2,509 clicks | 3,172 | **3,489** |
+| 1/8 | 723 clicks | 1,591 | **1,671** |
+| 1/32 | 187 clicks | 720 | **806** |
+
+A linear bid is the chance of a click times a factor. A paced bid changes this factor with the money that is left. With
+1/8 of the usual cost, it buys 131% more clicks than the fixed bid (116% to 148%) and 5% more than the linear one (3% to
+7%). Correcting bids for the error of the model on cheap ads did not buy more.
+
 ## Data and privacy
 
 The stream is public, but a stored copy is still personal data. What people read is not public at all.
@@ -144,6 +159,9 @@ The Flink job gets its events out of order, and is killed and continued.
 - The ranking is the same for everyone who reads the same languages. Its half-life has not been tuned.
 - The list is based on complete hours, so it is up to about 75 minutes behind the network.
 - The features are not used for ranking yet, and nothing sends live events to the Flink job.
+- The ad logs only have ads that were bought at the time. What a higher bid would have won besides them is unknown, and
+  other bidders do not react.
+- The bid service keeps its state in memory. When it stops, it forgets what was spent.
 - The archive client is tested against a simulated host, and by hand against the real one.
 - The archive keeps only the newest version of an edited post. If the edit came before the download, the post is
   missing from `posts` and only its edit is stored.

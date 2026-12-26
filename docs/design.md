@@ -168,6 +168,31 @@ column of text for each fact. A number becomes a fact by being put into steps.
 The simplest model that is not clearly beaten is used. Nothing here knows about ads: `ad_bidding` says which facts a
 click model gets and which days it may learn from. Models for the Bluesky feed will do the same with likes.
 
+## Bids
+
+`ad_bidding` turns the chance of a click into a bid and spends a budget for each day.
+
+| Part | Does |
+|---|---|
+| `bids` | The rules: a factor for the chance of a click, the pace, and what the price says about a click |
+| `replay` | Bids for logged days, many requests at once, against the recorded prices |
+| `bidder` | Bids for one request at a time and keeps the state of a campaign |
+| `bidding` | Compares ways to bid on days before the test days |
+| `service` | Answers bid requests, and takes notice of wins and clicks |
+
+- **The first factor** is the one that would have spent the budget on the days before.
+- **The pace** compares the share of the money that is left with the share of the requests that is still to come, a
+  thousand times in a usual day, and moves the factor.
+- **Every bidder learns only from its own ads.** Their clicks move the level of its predictions.
+- **Replay, bidder and service buy the same ads.** Tests give them the same days and compare every purchase.
+
+## Serving
+
+`serving` has a small web server and a load generator. The server has one thread, because a bid only computes and never
+waits. The load generator sends requests at random moments with a fixed average rate, whether or not earlier ones were
+answered. Time counts from the planned moment, so a server that falls behind cannot hide it. Neither knows about ads.
+The ranking of the Bluesky feed will be measured with them, too.
+
 ## On AWS
 
 One container image runs as six Lambda functions. EventBridge starts the jobs, S3 holds all files, and the Glue

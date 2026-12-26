@@ -1,5 +1,7 @@
 """The protocol in the code and the one in the documentation must say the same."""
 
+import json
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
@@ -10,7 +12,8 @@ from ad_bidding import bidding, bids, protocol
 from ad_bidding.compare import KINDS, MEASURED_DAYS, RULES, SETTINGS_DAYS
 from ad_bidding.dataset import CAMPAIGNS
 
-TEXT = (Path(__file__).parents[1] / "docs" / "ads-protocol.md").read_text()
+ROOT = Path(__file__).parents[1]
+TEXT = (ROOT / "docs" / "ads-protocol.md").read_text()
 LINES = " ".join(TEXT.split())
 
 
@@ -84,3 +87,21 @@ def test_the_text_names_the_published_sizes_of_the_test() -> None:
     assert f"{sizes[0]} were published for a test day and {sizes[1]} for a training day" in LINES
     clicks = sum(facts["published"]["test"]["clicks"] for facts in CAMPAIGNS.values())
     assert f"The test days have {clicks:,} clicks" in LINES
+
+
+def test_the_results_on_earlier_days_led_to_these_settings() -> None:
+    models = json.loads((ROOT / "results" / "click-models.json").read_text())["result"]
+    assert models["choice"] == protocol.CLICK_MODEL
+    for name, tried in models["settings"].items():
+        chosen = next(each for each in tried if each["chosen"])
+        fixed = json.loads(json.dumps(asdict(protocol.MODELS[name])))
+        assert {setting: chosen[setting] for setting in fixed} == fixed
+    found = json.loads((ROOT / "results" / "bids.json").read_text())["result"]
+    assert found["choice"] == protocol.STRATEGY
+    pace = next(each for each in found["pace"] if each["chosen"])
+    assert (pace["strength"], pace["limit"]) == protocol.PACE
+    assert found["price"]["power"] == pytest.approx(protocol.PRICE_EVIDENCE.power, abs=0.001)
+    assert round(found["price"]["right_at"]) == 104
+    for budget, gains in found["smallest_gain_seen_by_the_test"].items():
+        pairs = ("linear bid over fixed bid", "paced bid over fixed bid", "paced bid over linear bid")
+        assert f"| {budget} | " + " | ".join(f"{gains[pair]:.0%}" for pair in pairs) + " |" in TEXT
