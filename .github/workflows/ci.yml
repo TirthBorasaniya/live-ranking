@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: uv sync --locked
+      - run: uv sync --locked --extra models
       - run: uv run ruff format --check
       - run: uv run ruff check
       - run: uv run mypy

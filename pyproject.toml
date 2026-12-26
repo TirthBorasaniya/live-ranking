@@ -16,6 +16,15 @@ dependencies = [
     "zstandard>=0.25",
 ]
 
+[project.optional-dependencies]
+# For training and comparing models. Nothing that runs on AWS needs them.
+models = [
+    "lightgbm>=4.7",
+    "numpy>=2.5",
+    "scipy>=1.18",
+    "torch>=2.15,<2.16",
+]
+
 [project.scripts]
 live-ranking = "live_ranking.cli:main"
 ad-bidding = "ad_bidding.cli:main"
@@ -29,6 +38,7 @@ dev = [
     "pytest>=8.4",
     "pytest-xdist>=3.8",
     "ruff>=0.14",
+    "scipy-stubs>=1.18",
 ]
 
 [build-system]
@@ -41,6 +51,15 @@ packages = ["src/live_ranking", "src/ad_bidding"]
 [tool.uv]
 # Ignore releases younger than about a week, so that a compromised upload has time to be found.
 exclude-newer = "2026-12-17T00:00:00Z"
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+# The usual Linux build brings several gigabytes of libraries for graphics cards.
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 line-length = 110
