@@ -57,14 +57,18 @@ alarm arrives.
 ## Ads module
 
 `ad_bidding` predicts clicks and spends a budget on ads, tested offline on public auction logs. It shares the feature
-definitions, and later the training and serving code, with the Bluesky ranking. So far it loads the logs and defines
-the features.
+definitions and the learning code, and later the serving code, with the Bluesky ranking. So far it loads the logs,
+defines the features, and chooses a click model.
 
 | Command | Purpose |
 |---|---|
 | `load` | Download the logs (1.3 GB), check them, and compare the ads and clicks with the published counts |
 | `leak` | Show that the user tags in the logs give the clicks away |
 | `parity --start 2013-06-12` | Compute the features of training days with both engines and compare them |
+| `compare` | Compare four kinds of click models on days before the test days, and choose one |
+
+[docs/ads-protocol.md](docs/ads-protocol.md) says what the test on the last days will do. It was fixed before any of
+them was read.
 
 [docs/ad-logs.md](docs/ad-logs.md) describes the data, its terms, and why the user tags are not used.
 
@@ -78,8 +82,8 @@ up to a minute late and in random order.
 
 | Data | Requests | Features | Values compared | Different |
 |---|---|---|---|---|
-| [Ads, 12 June 2013](results/parity-ads-june.json) | 1.6 million | 17 | 28.0 million | none |
-| [Ads, 19 to 26 October 2013](results/parity-ads-october.json) | 2.6 million | 17 | 44.9 million | none |
+| [Ads, 12 June 2013](results/parity-ads-june.json) | 1.6 million | 21 | 34.6 million | none |
+| [Ads, 19 to 26 October 2013](results/parity-ads-october.json) | 2.6 million | 21 | 55.5 million | none |
 | [Bluesky, 3 hours of 26 December 2026 (UTC)](results/parity-bluesky.json) | 2.6 million | 15 | 38.6 million | none |
 
 **The ad logs are complete.** The ads and clicks of all 9 campaigns match the
@@ -87,6 +91,20 @@ up to a minute late and in random order.
 
 **The user tags of the ad logs give the clicks away** in 4 of the 5 campaigns of June 2013. They were written after the
 clicks, so no feature uses them ([note](docs/ad-logs.md#user-tags-are-not-used)).
+
+**A simple click model is enough.** Four kinds were [compared](results/click-models.json) on 6.4 million ads with 5,094
+clicks, on days before the test days. The trees are worse than logistic regression beyond chance. The network is not
+better.
+
+| Model | Loss saved compared with the campaign average | A click scores higher than another ad | Clicks found with 1/8 of the money |
+|---|---|---|---|
+| Campaign average | 0% | 49.7% | 13.6% |
+| **Logistic regression (used)** | 7.2% (6.8 to 7.7) | 74.9% | 38.0% |
+| Boosted trees | 7.0% (6.5 to 7.4) | 74.8% | 38.2% |
+| Neural network | 7.2% (6.8 to 7.7) | 74.8% | 37.9% |
+
+With a level that follows the clicks, the model predicted 2% too few clicks in June and 6% too many in October.
+On ads that cost little it predicts 64% too many, and on the most expensive ones 17% too few.
 
 ## Data and privacy
 
@@ -101,9 +119,11 @@ The stream is public, but a stored copy is still personal data. What people read
 
 ## Development
 
-The Flink job needs Java 17 and Maven. Without it, its tests are skipped.
+The Flink job needs Java 17 and Maven. Without it, its tests are skipped. The models need the optional packages, and on
+a Mac also `brew install libomp`.
 
 ```bash
+uv sync --extra models
 mvn -f streaming package
 uv run pytest
 uv run ruff check && uv run mypy

@@ -152,6 +152,22 @@ arrive. Tests also kill it halfway and let it continue from its last checkpoint.
 The files `ranking/features.toml` for Bluesky and `ad_bidding/features.toml` for ads use the same engines. The live path
 is not built yet: events do not reach the job by themselves, and no service reads its counters.
 
+## Learning
+
+`learning` holds models that predict how likely an event is, such as a click or a like. They learn from a table with one
+column of text for each fact. A number becomes a fact by being put into steps.
+
+| Part | Does |
+|---|---|
+| `logistic` | Adds up one weight for every fact of a row |
+| `trees` | Boosted trees, from facts with few values and from counters |
+| `network` | Learns a vector for every value of a fact. PyTorch runs in a process of its own, and the finished network needs only numpy. |
+| `calibration` | Compares predictions with what happened, and raises or lowers the next ones by the same factor |
+| `measures` | Loss, ranking, slope, and intervals from drawing people again |
+
+The simplest model that is not clearly beaten is used. Nothing here knows about ads: `ad_bidding` says which facts a
+click model gets and which days it may learn from. Models for the Bluesky feed will do the same with likes.
+
 ## On AWS
 
 One container image runs as six Lambda functions. EventBridge starts the jobs, S3 holds all files, and the Glue

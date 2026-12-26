@@ -189,3 +189,44 @@
 - **Alternatives.** The official split is needed to compare with published results, but it lets a model learn from the
   day that it is tested on.
 - **Consequences.** Campaigns of season 3 have two or three days to learn from.
+
+## 20. Use the simplest click model that is not clearly beaten
+
+- **Context.** The chance of a click decides what every bid is worth. Clicks are rare: the days used for the comparison
+  have 5,094 of them.
+- **Decision.** Logistic regression on a dozen facts. A more complex model replaces it only if its loss is lower beyond
+  chance, on days before the test days.
+- **Alternatives.** Boosted trees save 0.25 percentage points less of the loss and need counters of every site and slot.
+  A small neural network is level, but takes PyTorch to learn and three networks to answer. A hidden layer made it worse
+  on the days on which settings were chosen.
+- **Consequences.** A prediction is a dozen look-ups and a sum. In October, with two or three days to learn from, the
+  model exaggerates the differences between ads (slope 0.79).
+
+## 21. Learning needs optional packages, and PyTorch a process of its own
+
+- **Context.** The packages for learning are large, and the functions on AWS never learn. On a Mac, PyTorch and LightGBM
+  each use their own library for threads, and the second one to load ends the process.
+- **Decision.** The packages are an optional group. The network learns in a process of its own, which leaves a few
+  arrays, and numpy computes its predictions.
+- **Alternatives.** A setting allows both libraries in one process. The library itself warns of wrong results.
+- **Consequences.** Development needs `uv sync --extra models`. Starting PyTorch adds a few seconds to each training.
+
+## 22. Move the level of the predictions, not their slope
+
+- **Context.** Click rates change from day to day. A model that learned last week predicts too many or too few clicks
+  for a whole campaign.
+- **Decision.** Every ten minutes, the clicks of each campaign are compared with the predicted ones, and the next
+  predictions are raised or lowered by the same factor. An ad counts two hours after it was shown, clicked or not.
+- **Alternatives.** Learning the model again every day reacts only on the next day. Correcting the slope as well needs
+  hundreds of clicks per campaign, more than most October campaigns get in a day.
+- **Consequences.** In October, the surplus of predicted clicks fell from 17% to 6%. In June, the level was right and
+  stays right.
+
+## 23. Counters stand still while a model is measured
+
+- **Context.** In a replay, a bidder only learns from the ads that it buys. Counters that go on would know the clicks of
+  ads that it did not buy.
+- **Decision.** From the first measured day on, a model gets the counters as they stood then.
+- **Alternatives.** Counters of every strategy's own ads would be exact, but differ in size from those that the model
+  learned from.
+- **Consequences.** The logs cannot show whether fresh counters help.

@@ -1,0 +1,1024 @@
+{
+  "made_with": {
+    "commit": "d64bde854e6147691d17a31d1c968297eb8e3fe7",
+    "started_at": "2026-12-26T17:38:38+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "settings": {
+      "campaign average": [
+        {
+          "facts": [
+            "campaign"
+          ],
+          "shrinkage": 0,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 8.263660877580548,
+          "chosen": true
+        }
+      ],
+      "logistic regression": [
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "shrinkage": 1,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.745515705889407,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "shrinkage": 2,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.739658227454798,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "shrinkage": 4,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.7513681811845,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser",
+            "system*format",
+            "browser*exchange"
+          ],
+          "shrinkage": 1,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.73756067770049,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser",
+            "system*format",
+            "browser*exchange"
+          ],
+          "shrinkage": 2,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.729090697368174,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser",
+            "system*format",
+            "browser*exchange"
+          ],
+          "shrinkage": 4,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.737937494206249,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser",
+            "system*format",
+            "browser*exchange",
+            "floor",
+            "size*visibility"
+          ],
+          "shrinkage": 1,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.7365090933799685,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser",
+            "system*format",
+            "browser*exchange",
+            "floor",
+            "size*visibility"
+          ],
+          "shrinkage": 2,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.725988385888994,
+          "chosen": true
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser",
+            "system*format",
+            "browser*exchange",
+            "floor",
+            "size*visibility"
+          ],
+          "shrinkage": 4,
+          "free": [
+            "campaign"
+          ],
+          "rare": 20,
+          "loss_per_click": 7.732882242979738,
+          "chosen": false
+        }
+      ],
+      "boosted trees": [
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "system",
+            "browser"
+          ],
+          "numbers": [
+            "site_ads",
+            "slot_ads",
+            "site_rate",
+            "slot_rate",
+            "floor_price"
+          ],
+          "leaves": 7,
+          "rounds": 100,
+          "rare": 20,
+          "loss_per_click": 7.742381135695485,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "system",
+            "browser"
+          ],
+          "numbers": [
+            "site_ads",
+            "slot_ads",
+            "site_rate",
+            "slot_rate",
+            "floor_price"
+          ],
+          "leaves": 7,
+          "rounds": 200,
+          "rare": 20,
+          "loss_per_click": 7.737937986876334,
+          "chosen": true
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "system",
+            "browser"
+          ],
+          "numbers": [
+            "site_ads",
+            "slot_ads",
+            "site_rate",
+            "slot_rate",
+            "floor_price"
+          ],
+          "leaves": 15,
+          "rounds": 100,
+          "rare": 20,
+          "loss_per_click": 7.738662762789562,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "system",
+            "browser"
+          ],
+          "numbers": [
+            "site_ads",
+            "slot_ads",
+            "site_rate",
+            "slot_rate",
+            "floor_price"
+          ],
+          "leaves": 15,
+          "rounds": 200,
+          "rare": 20,
+          "loss_per_click": 7.750702629841061,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "system",
+            "browser"
+          ],
+          "numbers": [
+            "site_ads",
+            "slot_ads",
+            "site_rate",
+            "slot_rate",
+            "floor_price"
+          ],
+          "leaves": 31,
+          "rounds": 100,
+          "rare": 20,
+          "loss_per_click": 7.7470097834047555,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "system",
+            "browser"
+          ],
+          "numbers": [
+            "site_ads",
+            "slot_ads",
+            "site_rate",
+            "slot_rate",
+            "floor_price"
+          ],
+          "leaves": 31,
+          "rounds": 200,
+          "rare": 20,
+          "loss_per_click": 7.7743374732680035,
+          "chosen": false
+        }
+      ],
+      "neural network": [
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "width": 8,
+          "pairs": true,
+          "layers": [],
+          "shrinkage": 2,
+          "vector_shrinkage": 5,
+          "passes": 3,
+          "speed": 0.005,
+          "dropout": 0,
+          "copies": 3,
+          "rare": 20,
+          "loss_per_click": 7.764077473168069,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "width": 8,
+          "pairs": true,
+          "layers": [],
+          "shrinkage": 2,
+          "vector_shrinkage": 5,
+          "passes": 5,
+          "speed": 0.005,
+          "dropout": 0,
+          "copies": 3,
+          "rare": 20,
+          "loss_per_click": 7.735036097261037,
+          "chosen": true
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "width": 8,
+          "pairs": true,
+          "layers": [
+            32
+          ],
+          "shrinkage": 2,
+          "vector_shrinkage": 5,
+          "passes": 3,
+          "speed": 0.002,
+          "dropout": 0.3,
+          "copies": 3,
+          "rare": 20,
+          "loss_per_click": 7.812736469872015,
+          "chosen": false
+        },
+        {
+          "facts": [
+            "campaign",
+            "exchange",
+            "size",
+            "visibility",
+            "format",
+            "site",
+            "slot",
+            "system",
+            "browser"
+          ],
+          "width": 8,
+          "pairs": true,
+          "layers": [
+            32
+          ],
+          "shrinkage": 2,
+          "vector_shrinkage": 5,
+          "passes": 5,
+          "speed": 0.002,
+          "dropout": 0.3,
+          "copies": 3,
+          "rare": 20,
+          "loss_per_click": 7.76404688382921,
+          "chosen": false
+        }
+      ]
+    },
+    "comparison": {
+      "all": {
+        "ads": 6370159,
+        "clicks": 5094,
+        "models": {
+          "campaign average": {
+            "loss_saved": {
+              "value": 0.0,
+              "low": 0.0,
+              "high": 0.0
+            },
+            "click_scores_higher": {
+              "value": 0.49691664033331834,
+              "low": 0.4893470883718329,
+              "high": 0.5048723427948063
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.13623871221044365,
+              "low": 0.1268314231286529,
+              "high": 0.14527419538900826
+            }
+          },
+          "logistic regression": {
+            "loss_saved": {
+              "value": 0.07236660759744876,
+              "low": 0.0678068632753656,
+              "high": 0.0768106542702491
+            },
+            "click_scores_higher": {
+              "value": 0.7493608820356039,
+              "low": 0.7420642872295393,
+              "high": 0.7555288847323762
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.37966234786022773,
+              "low": 0.3669329690103696,
+              "high": 0.3925224044095145
+            }
+          },
+          "boosted trees": {
+            "loss_saved": {
+              "value": 0.06983538323882243,
+              "low": 0.06543700239609058,
+              "high": 0.07426521397267587
+            },
+            "click_scores_higher": {
+              "value": 0.7478025105415703,
+              "low": 0.7409559709320145,
+              "high": 0.7541375398618013
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.38162544169611307,
+              "low": 0.36842998813401723,
+              "high": 0.39487476852564957
+            }
+          },
+          "neural network": {
+            "loss_saved": {
+              "value": 0.07229842917480882,
+              "low": 0.06775497075601136,
+              "high": 0.07672015259909398
+            },
+            "click_scores_higher": {
+              "value": 0.7479099626985654,
+              "low": 0.7409582056812642,
+              "high": 0.7542312085101192
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.3794660384766392,
+              "low": 0.3660053189212886,
+              "high": 0.39245636334906076
+            }
+          }
+        }
+      },
+      "June": {
+        "ads": 5300304,
+        "clicks": 4261,
+        "models": {
+          "campaign average": {
+            "loss_saved": {
+              "value": 0.0,
+              "low": 0.0,
+              "high": 0.0
+            },
+            "click_scores_higher": {
+              "value": 0.494733647456912,
+              "low": 0.4864271351201494,
+              "high": 0.5031253658525197
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.1185167800985684,
+              "low": 0.10918427467928621,
+              "high": 0.1277390605385187
+            }
+          },
+          "logistic regression": {
+            "loss_saved": {
+              "value": 0.08207227778187501,
+              "low": 0.07703359738878356,
+              "high": 0.087088248331381
+            },
+            "click_scores_higher": {
+              "value": 0.7690258013152811,
+              "low": 0.7617014781917587,
+              "high": 0.7754703524682112
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.39802863177657827,
+              "low": 0.3835584508490913,
+              "high": 0.4123311143421593
+            }
+          },
+          "boosted trees": {
+            "loss_saved": {
+              "value": 0.07967528792806507,
+              "low": 0.07468599634497843,
+              "high": 0.08472479271477595
+            },
+            "click_scores_higher": {
+              "value": 0.7685531063236904,
+              "low": 0.7614455947447136,
+              "high": 0.7753718807884072
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.4001408120159587,
+              "low": 0.3850751995700347,
+              "high": 0.41485888496451406
+            }
+          },
+          "neural network": {
+            "loss_saved": {
+              "value": 0.08168830876940843,
+              "low": 0.07653267864143397,
+              "high": 0.08676725738962586
+            },
+            "click_scores_higher": {
+              "value": 0.7699079674664252,
+              "low": 0.7626064980347009,
+              "high": 0.7766382495886643
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.39474301807087536,
+              "low": 0.38006533441924695,
+              "high": 0.4098370337666965
+            }
+          }
+        }
+      },
+      "October": {
+        "ads": 1069855,
+        "clicks": 833,
+        "models": {
+          "campaign average": {
+            "loss_saved": {
+              "value": 0.0,
+              "low": 0.0,
+              "high": 0.0
+            },
+            "click_scores_higher": {
+              "value": 0.5080831861272753,
+              "low": 0.4897335433032775,
+              "high": 0.5280896620404081
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.226890756302521,
+              "low": 0.20024401940871137,
+              "high": 0.2545471318349547
+            }
+          },
+          "logistic regression": {
+            "loss_saved": {
+              "value": 0.020638023188230704,
+              "low": 0.013721442671017152,
+              "high": 0.027163187225407195
+            },
+            "click_scores_higher": {
+              "value": 0.648769980414114,
+              "low": 0.6296114778943298,
+              "high": 0.6665794785483579
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.2857142857142857,
+              "low": 0.25710722821326437,
+              "high": 0.3159807420542409
+            }
+          },
+          "boosted trees": {
+            "loss_saved": {
+              "value": 0.017391365399348137,
+              "low": 0.01139595196712126,
+              "high": 0.023002716435924303
+            },
+            "click_scores_higher": {
+              "value": 0.6416581064267817,
+              "low": 0.6225545451253609,
+              "high": 0.6600386718547933
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.28691476590636256,
+              "low": 0.25544674969464454,
+              "high": 0.31779326149772963
+            }
+          },
+          "neural network": {
+            "loss_saved": {
+              "value": 0.022252922788138278,
+              "low": 0.016448418106794642,
+              "high": 0.027973920610996766
+            },
+            "click_scores_higher": {
+              "value": 0.6353847546363205,
+              "low": 0.6169428077868658,
+              "high": 0.653237062251039
+            },
+            "clicks_for_an_eighth_of_the_money": {
+              "value": 0.3013205282112845,
+              "low": 0.27123964152620017,
+              "high": 0.33294673562403937
+            }
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "model": "logistic regression",
+        "than": "campaign average",
+        "better_by": {
+          "value": 0.07236660759744876,
+          "low": 0.0678068632753656,
+          "high": 0.0768106542702491
+        },
+        "replaces": true
+      },
+      {
+        "model": "boosted trees",
+        "than": "logistic regression",
+        "better_by": {
+          "value": -0.0025312243586263212,
+          "low": -0.003696285854497504,
+          "high": -0.0013645150353121685
+        },
+        "replaces": false
+      },
+      {
+        "model": "neural network",
+        "than": "logistic regression",
+        "better_by": {
+          "value": -6.817842263993676e-05,
+          "low": -0.0009346609540741846,
+          "high": 0.0007795453984566208
+        },
+        "replaces": false
+      }
+    ],
+    "choice": "logistic regression",
+    "level_rules": [
+      {
+        "prior": 10,
+        "half_life_us": 43200000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.49570920416847,
+        "chosen": false
+      },
+      {
+        "prior": 10,
+        "half_life_us": 86400000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.4957866792745005,
+        "chosen": false
+      },
+      {
+        "prior": 10,
+        "half_life_us": 172800000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.495842625946188,
+        "chosen": false
+      },
+      {
+        "prior": 20,
+        "half_life_us": 43200000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.49544931904832,
+        "chosen": true
+      },
+      {
+        "prior": 20,
+        "half_life_us": 86400000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.495566914990273,
+        "chosen": false
+      },
+      {
+        "prior": 20,
+        "half_life_us": 172800000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.495640446514451,
+        "chosen": false
+      },
+      {
+        "prior": 50,
+        "half_life_us": 43200000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.495471880626449,
+        "chosen": false
+      },
+      {
+        "prior": 50,
+        "half_life_us": 86400000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.4955892121348535,
+        "chosen": false
+      },
+      {
+        "prior": 50,
+        "half_life_us": 172800000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.4956635403293435,
+        "chosen": false
+      },
+      {
+        "prior": 100,
+        "half_life_us": 43200000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.496078126067984,
+        "chosen": false
+      },
+      {
+        "prior": 100,
+        "half_life_us": 86400000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.496129840642418,
+        "chosen": false
+      },
+      {
+        "prior": 100,
+        "half_life_us": 172800000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000,
+        "loss_per_click": 7.496176705550637,
+        "chosen": false
+      }
+    ],
+    "level": {
+      "rule": {
+        "prior": 20,
+        "half_life_us": 43200000000,
+        "delay_us": 7200000000,
+        "step_us": 600000000
+      },
+      "slope": {
+        "June": {
+          "value": 1.0003483954428924,
+          "error": 0.011420401053931571
+        },
+        "October": {
+          "value": 0.7933844230049752,
+          "error": 0.02656031237477447
+        }
+      },
+      "loss_per_click": {
+        "June": {
+          "learned": 7.4650681356981,
+          "moving": 7.466158260336403
+        },
+        "October": {
+          "learned": 7.700365847949184,
+          "moving": 7.645280292843613
+        }
+      },
+      "predicted_per_click": {
+        "period": {
+          "June": {
+            "clicks": 4261,
+            "learned": 1.0005722741152685,
+            "moving": 0.981668069457075
+          },
+          "October": {
+            "clicks": 833,
+            "learned": 1.1728174633457844,
+            "moving": 1.0556649079696485
+          }
+        },
+        "campaign": {
+          "3476": {
+            "clicks": 364,
+            "learned": 0.9822740947622287,
+            "moving": 0.9752694309407923
+          },
+          "1458": {
+            "clicks": 1115,
+            "learned": 0.9752259576166068,
+            "moving": 0.9903845377814716
+          },
+          "3427": {
+            "clicks": 871,
+            "learned": 1.1218781050769477,
+            "moving": 1.013688902145532
+          },
+          "3386": {
+            "clicks": 993,
+            "learned": 0.9655192153560576,
+            "moving": 0.965960958922143
+          },
+          "3358": {
+            "clicks": 918,
+            "learned": 0.9614350069802554,
+            "moving": 0.9602271737404062
+          },
+          "2259": {
+            "clicks": 67,
+            "learned": 1.1501426488995066,
+            "moving": 1.0442069937058018
+          },
+          "2261": {
+            "clicks": 83,
+            "learned": 0.8250938484991852,
+            "moving": 0.856986478087369
+          },
+          "2821": {
+            "clicks": 323,
+            "learned": 0.7447876632679754,
+            "moving": 0.8701692559760571
+          },
+          "2997": {
+            "clicks": 360,
+            "learned": 1.6412449578588306,
+            "moving": 1.270034589995823
+          }
+        },
+        "day": {
+          "2013-06-10": {
+            "clicks": 1522,
+            "learned": 1.024207820053093,
+            "moving": 0.989701819689678
+          },
+          "2013-06-11": {
+            "clicks": 1379,
+            "learned": 0.9891999225483447,
+            "moving": 0.9784533139804434
+          },
+          "2013-06-12": {
+            "clicks": 1360,
+            "learned": 0.9856525475743385,
+            "moving": 0.975937025302466
+          },
+          "2013-10-21": {
+            "clicks": 67,
+            "learned": 1.1501426488995066,
+            "moving": 1.0442069937058018
+          },
+          "2013-10-26": {
+            "clicks": 83,
+            "learned": 0.8250938484991852,
+            "moving": 0.856986478087369
+          },
+          "2013-10-22": {
+            "clicks": 323,
+            "learned": 0.7447876632679754,
+            "moving": 0.8701692559760571
+          },
+          "2013-10-25": {
+            "clicks": 360,
+            "learned": 1.6412449578588306,
+            "moving": 1.270034589995823
+          }
+        },
+        "exchange": {
+          "1": {
+            "clicks": 1947,
+            "learned": 0.9620785208481447,
+            "moving": 0.9481092967307038
+          },
+          "3": {
+            "clicks": 1721,
+            "learned": 0.9769978568174559,
+            "moving": 0.967484400814224
+          },
+          "2": {
+            "clicks": 962,
+            "learned": 1.060079914583713,
+            "moving": 1.0460906588982388
+          },
+          "4": {
+            "clicks": 104,
+            "learned": 0.722789929343917,
+            "moving": 0.8432249183069316
+          },
+          "None": {
+            "clicks": 360,
+            "learned": 1.6412449578588306,
+            "moving": 1.270034589995823
+          }
+        },
+        "hours": {
+          "0 to 5": {
+            "clicks": 829,
+            "learned": 0.9956744011620313,
+            "moving": 0.9868908885791354
+          },
+          "6 to 11": {
+            "clicks": 827,
+            "learned": 1.0285054965675944,
+            "moving": 1.0067948488692697
+          },
+          "12 to 17": {
+            "clicks": 1612,
+            "learned": 0.9892207596699899,
+            "moving": 0.97608505353344
+          },
+          "18 to 23": {
+            "clicks": 1826,
+            "learned": 1.078742288153877,
+            "moving": 1.006602146416125
+          }
+        },
+        "price": {
+          "up to 30": {
+            "clicks": 341,
+            "learned": 1.7710953948714037,
+            "moving": 1.6373870117333629
+          },
+          "31 to 80": {
+            "clicks": 2151,
+            "learned": 1.0591092955057693,
+            "moving": 1.0342432672976491
+          },
+          "81 to 150": {
+            "clicks": 1301,
+            "learned": 0.9585836084960984,
+            "moving": 0.9222923579627574
+          },
+          "over 150": {
+            "clicks": 1301,
+            "learned": 0.8541049254772478,
+            "moving": 0.8296294509060227
+          }
+        }
+      }
+    }
+  }
+}
