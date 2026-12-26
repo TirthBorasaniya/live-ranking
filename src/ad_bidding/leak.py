@@ -1,7 +1,8 @@
 """Shows that the user tags of the ad logs give the clicks away, which is why no model may use them.
 
-In season 2, a viewer has the same tags on every day of the week, also after a click. So the profile was
-written once, and it knows the clicks of the whole week. A model that uses it looks far better than it is.
+In season 2, a viewer has the same tags on every day of the week, also before a click. Yet who has a tag
+depends on the day of the click. So the profiles were written later, from the clicks. A model that uses them
+looks far better than it is.
 """
 
 from pathlib import Path
@@ -26,6 +27,7 @@ SELECT season, count(*) AS viewers, avg((profiles = 1)::INTEGER) AS unchanged FR
 ) GROUP BY season ORDER BY season
 """
 _STRONGEST: Final = """
+CREATE TEMP TABLE strongest AS
 WITH totals AS (
     SELECT campaign, count(*) AS ads, sum(clicked::INTEGER) AS clicks FROM tagged GROUP BY campaign
 ), per_tag AS (
@@ -39,6 +41,13 @@ FROM per_tag p JOIN totals t USING (campaign) WHERE p.clicks >= $enough AND p.ad
 QUALIFY row_number() OVER (
     PARTITION BY p.campaign ORDER BY rate_with / ((t.clicks - p.clicks + 0.5) / (t.ads - p.ads)) DESC
 ) = 1
+"""
+_WHO_HAS_IT: Final = """
+SELECT campaign, coalesce(strftime(clicked_on, '%Y-%m-%d'), 'never'), avg(has_tag::INTEGER) FROM (
+    SELECT campaign, viewer, min(day) FILTER (clicked) AS clicked_on,
+        bool_or(list_contains(string_split(coalesce(tags, ''), ','), tag)) AS has_tag
+    FROM tagged JOIN strongest USING (campaign) GROUP BY campaign, viewer
+) GROUP BY ALL ORDER BY ALL
 """
 # The log-odds of a click for every value, learned on all days but the last. Rare values count little.
 _WEIGHTS: Final = """
@@ -104,8 +113,14 @@ def _report(con: duckdb.DuckDBPyConnection, folder: Path) -> dict[str, Any]:
         return {campaign: (int(clicks), value) for campaign, clicks, value in found}
 
     context, tags, both = quality("context"), quality("tags"), quality("context", "tags")
-    strongest = {row[0]: row[1:] for row in con.execute(_STRONGEST, {"enough": ENOUGH}).fetchall()}
     names = ("tag", "click_rate_with", "click_rate_without", "share_of_clicks", "share_of_ads")
+    con.execute(_STRONGEST, {"enough": ENOUGH}).fetchall()
+    strongest: dict[str, dict[str, Any]] = {
+        campaign: dict(zip(names, facts, strict=True)) | {"share_of_viewers_with_it_by_first_click": {}}
+        for campaign, *facts in con.execute("FROM strongest").fetchall()
+    }
+    for campaign, day, share in con.execute(_WHO_HAS_IT).fetchall():
+        strongest[campaign]["share_of_viewers_with_it_by_first_click"][day] = share
     return {
         "profiles": {
             f"season {season}": {
@@ -122,9 +137,7 @@ def _report(con: duckdb.DuckDBPyConnection, folder: Path) -> dict[str, Any]:
                     "tags": tags[campaign][1],
                     "context_and_tags": both[campaign][1],
                 },
-                "strongest_tag": dict(zip(names, strongest[campaign], strict=True))
-                if campaign in strongest
-                else None,
+                "strongest_tag": strongest.get(campaign),
             }
             for campaign in sorted(context)
         },
