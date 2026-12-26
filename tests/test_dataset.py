@@ -66,6 +66,19 @@ def test_ads_are_stored_once_with_their_clicks(raw: Path, tmp_path: Path) -> Non
     assert len(dataset.differences(counts)) == 2 * len(dataset.CAMPAIGNS)
 
 
+def test_an_ad_that_was_logged_again_after_midnight_is_stored_once(tmp_path: Path) -> None:
+    write_log(tmp_path / FIRST, [ad("a", "20130606233512288", "viewer-1"), ad("b", "20130606100000000")])
+    write_log(tmp_path / SECOND, [ad("a", "20130607000512285", "viewer-2"), ad("c", "20130607100000000")])
+    counts = dataset.store(tmp_path, tmp_path / "ads", [FIRST, SECOND])
+    assert rows(tmp_path / "ads/training", "bid_id, viewer") == [
+        ("a", "viewer-1"),
+        ("b", "viewer-1"),
+        ("c", "viewer-1"),
+    ]
+    assert rows(tmp_path / "ads/tags/training", "bid_id") == [("a",), ("b",), ("c",)]
+    assert counts["1458"]["training"]["ads"] == 4, "the published counts include both entries"
+
+
 def test_the_ads_carry_no_user_tags(raw: Path, tmp_path: Path) -> None:
     dataset.store(raw, tmp_path / "ads", [FIRST, TEST])
     for kind in ("training", "test"):

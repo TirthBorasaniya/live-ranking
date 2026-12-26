@@ -42,9 +42,9 @@ _TEST_COLUMNS: Final = _COLUMNS | {"clicks": _NUMBER, "conversions": _NUMBER}
 _MISSING: Final = ["null", "Null", "NULL", "Na", "NA", ""]
 
 # The logs use the local time of China, which has no summer time.
-_AHEAD_US: Final = 8 * 3_600_000_000
+AHEAD_US: Final = 8 * 3_600_000_000
 _TIME_US: Final = f"""
-epoch_us(strptime(left(timestamp, 14), '%Y%m%d%H%M%S')) + right(timestamp, 3)::BIGINT * 1000 - {_AHEAD_US}
+epoch_us(strptime(left(timestamp, 14), '%Y%m%d%H%M%S')) + right(timestamp, 3)::BIGINT * 1000 - {AHEAD_US}
 """
 
 Counts = dict[str, dict[str, dict[str, int]]]
@@ -94,6 +94,7 @@ def store(raw: Path, folder: Path, names: Iterable[str] = FILES) -> Counts:
     # Reading a day needs about 1 GB of memory.
     with ThreadPoolExecutor(3) as pool:
         parts = list(pool.map(lambda name: _store_file(raw, folder, name, clicks), ads))
+    _drop_repeats(folder)
     counts: Counts = {}
     for kind, campaign, shown, clicked in chain.from_iterable(parts):
         entry = counts.setdefault(campaign, {}).setdefault(kind, {"ads": 0, "clicks": 0})
@@ -135,7 +136,7 @@ def _store_file(raw: Path, folder: Path, name: str, clicks: list[str]) -> list[t
         counts = con.execute(
             f"SELECT '{kind}', campaign, count(*), {clicked}::BIGINT FROM logged GROUP BY campaign"
         ).fetchall()
-        # Some ads were logged twice within seconds, with a new user id. The first entry counts.
+        # Some ads were logged twice, with a new user id. The first entry counts.
         con.execute("""CREATE TEMP TABLE shown AS SELECT * FROM logged
             QUALIFY row_number() OVER (PARTITION BY bid_id ORDER BY time_us, viewer) = 1""")
         for table, columns in (
@@ -152,6 +153,29 @@ def _store_file(raw: Path, folder: Path, name: str, clicks: list[str]) -> list[t
             ) TO '{fresh}' (FORMAT parquet, COMPRESSION zstd)""")
             fresh.replace(out)
         return counts
+    finally:
+        con.close()
+
+
+def _drop_repeats(folder: Path) -> None:
+    """Remove ads that were logged again after midnight, in the file of the next day."""
+    files = f"read_parquet('{folder}/training/*.parquet', filename = true)"
+    con = duckdb.connect()
+    try:
+        again = con.execute(f"""SELECT filename, list(bid_id) FROM (
+                SELECT filename, bid_id FROM {files}
+                WHERE bid_id IN (SELECT bid_id FROM {files} GROUP BY bid_id HAVING count(*) > 1)
+                QUALIFY row_number() OVER (PARTITION BY bid_id ORDER BY time_us) > 1
+            ) GROUP BY filename""").fetchall()
+        for name, ads in again:
+            for path in (Path(name), folder / "tags" / "training" / Path(name).name):
+                fresh = path.with_suffix(f".{os.getpid()}")
+                con.execute(
+                    f"""COPY (SELECT * FROM read_parquet('{path}') WHERE NOT list_contains($ads, bid_id))
+                    TO '{fresh}' (FORMAT parquet, COMPRESSION zstd)""",
+                    {"ads": ads},
+                )
+                fresh.replace(path)
     finally:
         con.close()
 
@@ -177,7 +201,7 @@ def open_training(folder: Path) -> duckdb.DuckDBPyConnection:
         f"('{campaign}', {facts['season']}, DATE '{facts['training'][0]}', DATE '{facts['training'][1]}')"
         for campaign, facts in CAMPAIGNS.items()
     )
-    local = f"make_timestamp(a.time_us + {_AHEAD_US})"
+    local = f"make_timestamp(a.time_us + {AHEAD_US})"
     con.execute(f"""CREATE VIEW ads AS
         SELECT a.*, d.season, a.clicks > 0 AS clicked, {local}::DATE AS day, hour({local}) AS hour
         FROM read_parquet('{folder}/training/*.parquet') a
