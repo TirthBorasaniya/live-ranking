@@ -1,1 +1,1 @@
-"""Personalized Bluesky feed and ranking platform."""
+"""Ranking platform for a Bluesky feed."""

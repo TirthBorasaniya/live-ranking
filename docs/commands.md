@@ -1,0 +1,42 @@
+# Commands
+
+Every command prints one JSON object and logs to the error output. `--help` explains the options.
+
+## live-ranking
+
+Data goes to the folder in `LIVE_RANKING_DATA_DIR`, or to the store on AWS with `--bucket`. The commands print counts,
+sizes and times, never account ids or text. They stop writing at `LIVE_RANKING_MAX_GB` (default 5).
+
+| Command | Purpose |
+|---|---|
+| `collect` | Store missing hours from the live stream, which looks back 36 hours. Needs no key. |
+| `backfill --days 90` | Store older hours from the archive. Needs `JETSTREAM_API_KEY`. `--dry-run` only says how much there is to download. |
+| `purge` | Apply deletes to stored hours, drop hours older than 90 days, remove unreferenced files |
+| `rank` | Publish a new list of popular posts |
+| `verify --hour H` | Compare a stored hour with a second reading, from the other host or the archive |
+| `status` | Show what is stored |
+| `parity --start H --hours 3` | Compute the features of stored hours with both engines and compare them |
+| `publish`, `withdraw` | Announce the feed on Bluesky, or remove it |
+| `forget DID` | Remove everything recorded about one reader |
+
+## ad-bidding
+
+These need the optional packages: `uv sync --extra models`. The logs are in the folder in `AD_BIDDING_DATA`, or in
+`--data-dir`.
+
+| Command | Purpose |
+|---|---|
+| `fetch` | Download the logs (1.3 GB) and check them |
+| `load` | Do that, store them as Parquet files, and compare the ads and clicks with the published counts |
+| `leak` | Show that the user tags in the logs give the clicks away |
+| `parity --start 2013-06-12` | Compute the features of training days with both engines and compare them |
+| `compare` | Compare four kinds of click models on days before the test days, and choose one |
+| `strategies` | Compare four ways to bid on the same days, and choose one |
+| `speed` | Measure how long a bid takes, from the request to the answer, at rising load |
+| `rehearse` | Do the final test on the last training days |
+| `test` | The final test on the last days of the logs. It ran once and refuses to run again. |
+
+## Results files
+
+`--write results/NAME.json` keeps the result of an `ad-bidding` command, or of `live-ranking parity`. This only works
+from committed code, and the file names the commit.
