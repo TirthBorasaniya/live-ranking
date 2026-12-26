@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from ad_bidding import dataset, events, leak
+from ad_bidding import compare, dataset, events, leak
 from live_ranking import logs, results
 from live_ranking.features import parity, stream
 
@@ -53,6 +53,10 @@ def _leak(options: argparse.Namespace) -> dict[str, Any]:
     return leak.report(options.data_dir / "ads")
 
 
+def _compare(options: argparse.Namespace) -> dict[str, Any]:
+    return compare.run(options.data_dir / "ads")
+
+
 def _parity(options: argparse.Namespace) -> dict[str, Any]:
     last = options.start + timedelta(days=options.days - 1)
     with dataset.open_training(options.data_dir / "ads") as con:
@@ -76,6 +80,7 @@ def _parser() -> argparse.ArgumentParser:
         ("fetch", _fetch, "download the logs (1.3 GB) and check them"),
         ("load", _load, "turn the logs into Parquet files and compare them with the published counts"),
         ("leak", _leak, "show what the user tags know about the clicks"),
+        ("compare", _compare, "compare click models on days before the test, and choose one (4 minutes)"),
     ):
         commands.add_parser(name, help=text, description=text).set_defaults(run=run)
     text = "compute the features of some training days with both engines and compare every value"
