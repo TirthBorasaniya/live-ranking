@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from ad_bidding import clicks
+from ad_bidding.bids import PriceEvidence
 from live_ranking.learning import logistic, network, trees
 from live_ranking.learning.calibration import Rule
 
@@ -44,3 +45,9 @@ MODELS: Final[Mapping[str, Any]] = {
 LEVEL: Final = Rule(
     prior=20, half_life_us=12 * 3_600_000_000, delay_us=2 * 3_600_000_000, step_us=10 * 60_000_000
 )
+
+STRATEGY: Final = "paced bid"
+# Strength and limit.
+PACE: Final = (2.0, 4.0)
+# The model is right for ads that cost 104.
+PRICE_EVIDENCE: Final = PriceEvidence(power=0.225, scale=104**-0.225)
