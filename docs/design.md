@@ -124,6 +124,34 @@ removes the folder when the account is deleted. After 90 days, storage deletes e
 
 If the history cannot be written, the feed is still shown, and an alarm reports it.
 
+## Features
+
+A model needs the same numbers twice: for millions of past requests when it is trained, and for the current one when it
+ranks. If two programs compute them, they drift apart, and the model sees other numbers than it learned from.
+
+A definition file therefore names each feature once: what is counted, for which keys, over which windows. Two engines
+read it, and neither has code for a single feature. For training, `batch` turns it into SQL. For live use, a Flink job
+in `streaming` keeps the same numbers up to date.
+
+| Combination | Gives |
+|---|---|
+| `count` | Number of events |
+| `sum` | Total of a whole number, such as the price |
+| `fading` | Number of events, of which older ones count less |
+| `since` | Seconds since the last event |
+
+- **Only the past counts.** An event counts for a request if it became known before it.
+- **Undone events count backwards,** from the moment they are undone, in the step in which they had counted.
+- **Windows move in steps.** One hour in steps of five minutes covers the current step and the twelve before it. The
+  engines keep one total per step instead of every event.
+
+`parity` replays the same events through both engines and requires equal values for every feature of every request. The
+job gets the events up to a minute late and in random order. It holds each request back until nothing earlier can
+arrive. Tests also kill it halfway and let it continue from its last checkpoint.
+
+The files `ranking/features.toml` for Bluesky and `ad_bidding/features.toml` for ads use the same engines. The live path
+is not built yet: events do not reach the job by themselves, and no service reads its counters.
+
 ## On AWS
 
 One container image runs as six Lambda functions. EventBridge starts the jobs, S3 holds all files, and the Glue

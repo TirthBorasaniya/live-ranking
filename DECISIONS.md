@@ -150,3 +150,42 @@
 - **Consequences.** The additions depend on Moto's internals and must be checked when it is updated. The rehearsal
   applies the policy of the bucket, but says nothing about the rights of the functions, quotas or delays of the real
   AWS. It leaves out the budget.
+
+## 16. Define features in a file that two engines read
+
+- **Context.** Training needs features for millions of past requests, and live ranking needs them within milliseconds.
+  Written twice, they drift apart, and a model then sees other numbers than it learned from.
+- **Decision.** One file names each feature. It becomes SQL for training, and a plan for a Flink job in Java for live
+  use. Both must give equal values for the same events, which is tested on generated and on real ones.
+- **Alternatives.** Using the Flink job for training as well needs one engine only, but it replays the whole history for
+  every change and is many times slower than SQL. Chronon solves the same problem, on top of Spark, Kafka and a
+  key-value store that one operator would have to run. Feast stores and serves features, but leaves computing them to
+  others.
+- **Consequences.** A feature must fit one of four combinations. A new combination has to be written twice.
+
+## 17. Windows move in steps
+
+- **Context.** A window that ends exactly at the request needs every single event for as long as the window lasts.
+- **Decision.** A window covers the current step and a number of whole steps before it. Both engines keep one total per
+  key and step.
+- **Alternatives.** Windows that start again at every full hour are cheaper still, but drop to zero there.
+- **Consequences.** A window of one hour with steps of five minutes covers 60 to 65 minutes. Models learn with the same
+  rounding that they meet live.
+
+## 18. Leave out the user tags of the ad logs
+
+- **Context.** In season 2, the tags of a viewer were written after the clicks and give them away. Published results for
+  this data use them.
+- **Decision.** No feature or model may use the tags. They are stored apart from the ads, and only the check that shows
+  the leak reads them.
+- **Alternatives.** Season 3 does not have the problem, but models that use tags in one season and not in the other
+  cannot be compared.
+- **Consequences.** Results are lower than published ones that use the tags, and cannot be compared with them.
+
+## 19. Train on days before the first test day
+
+- **Context.** The official test of season 3 overlaps with its training files by up to a day.
+- **Decision.** A campaign is trained only on whole days before its first test day.
+- **Alternatives.** The official split is needed to compare with published results, but it lets a model learn from the
+  day that it is tested on.
+- **Consequences.** Campaigns of season 3 have two or three days to learn from.

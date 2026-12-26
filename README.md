@@ -17,6 +17,8 @@ what readers are shown, which is what later ranking models will learn from.
   it is published, and all pages of a visit come from the same list.
 - **Records what was shown, seen, liked and unwanted,** with codes instead of account ids.
 - **Runs on AWS** as scheduled functions, described in Terraform, with alarms, a runbook and a tested teardown.
+- **Defines features once** for training and for live use. DuckDB and Flink compute them, and a check compares every
+  value.
 
 [docs/design.md](docs/design.md) explains the design, [DECISIONS.md](DECISIONS.md) the choices behind it.
 
@@ -42,6 +44,7 @@ uv run live-ranking status
 | `rank` | Publish a new list of popular posts |
 | `verify --hour H` | Compare a stored hour with a second reading, from the other host or the archive |
 | `status` | Show what is stored |
+| `parity --start H --hours 3` | Compute the features of stored hours with both engines and compare them |
 | `publish`, `withdraw` | Announce the feed on Bluesky, or remove it |
 | `forget DID` | Remove everything recorded about one reader |
 
@@ -50,6 +53,20 @@ Commands print counts, sizes and times, never account ids or text. They stop wri
 
 [docs/deploy.md](docs/deploy.md) says how to run it on AWS, [docs/runbook.md](docs/runbook.md) what to do when an
 alarm arrives.
+
+## Ads module
+
+`ad_bidding` predicts clicks and spends a budget on ads, tested offline on public auction logs. It shares the feature
+definitions, and later the training and serving code, with the Bluesky ranking. So far it loads the logs and defines
+the features.
+
+| Command | Purpose |
+|---|---|
+| `load` | Download the logs (1.3 GB), check them, and compare the ads and clicks with the published counts |
+| `leak` | Show that the user tags in the logs give the clicks away |
+| `parity --start 2013-06-12` | Compute the features of training days with both engines and compare them |
+
+[docs/ad-logs.md](docs/ad-logs.md) describes the data, its terms, and why the user tags are not used.
 
 ## Data and privacy
 
@@ -64,7 +81,10 @@ The stream is public, but a stored copy is still personal data. What people read
 
 ## Development
 
+The Flink job needs Java 17 and Maven. Without it, its tests are skipped.
+
 ```bash
+mvn -f streaming package
 uv run pytest
 uv run ruff check && uv run mypy
 terraform -chdir=infra init -backend=false && terraform -chdir=infra test
@@ -76,10 +96,14 @@ definitions. Three test files start a simulated AWS on a local port. One of them
 runs the functions, and tears it down again. They are skipped where local ports are not allowed. The budget is the only
 resource that the simulation cannot build.
 
+Both feature engines are tested on generated events, the SQL also against the rules written down one event at a time.
+The Flink job gets its events out of order, and is killed and continued.
+
 ## Limitations
 
 - The ranking is the same for everyone who reads the same languages. Its half-life has not been tuned.
 - The list is based on complete hours, so it is up to about 75 minutes behind the network.
+- The features are not used for ranking yet, and nothing sends live events to the Flink job.
 - The archive client is tested against a simulated host, and by hand against the real one.
 - The archive keeps only the newest version of an edited post. If the edit came before the download, the post is
   missing from `posts` and only its edit is stored.
