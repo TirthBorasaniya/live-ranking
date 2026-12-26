@@ -39,9 +39,10 @@ def test_both_feature_engines_are_compared_on_training_days(run: Any, tmp_path: 
 
 
 def test_a_problem_is_explained(run: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    code, _, log = run("leak")
-    assert code == 1
-    assert "ad-bidding load" in log
+    for command in ("leak", "compare", "strategies", "speed"):
+        code, _, log = run(command)
+        assert code == 1
+        assert "ad-bidding load" in log
     monkeypatch.setattr(dataset, "FILES", {ADS: (1, "")})
     code, _, log = run("load")
     assert code == 1

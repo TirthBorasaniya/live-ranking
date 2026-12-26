@@ -8,12 +8,15 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from ad_bidding import compare, dataset, events, leak
+from ad_bidding import bidding, compare, dataset, events, leak, speed
 from live_ranking import logs, results
 from live_ranking.features import parity, stream
+from live_ranking.serving import load
 
 DATA_VARIABLE = "AD_BIDDING_DATA"
-EXPECTED = (dataset.DataProblem, results.NotReproducible, stream.JobFailed, parity.Unproven, OSError)
+EXPECTED = (
+    dataset.DataProblem, results.NotReproducible, stream.JobFailed, parity.Unproven, load.Failed, OSError,
+)  # fmt: skip
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -57,6 +60,14 @@ def _compare(options: argparse.Namespace) -> dict[str, Any]:
     return compare.run(options.data_dir / "ads")
 
 
+def _strategies(options: argparse.Namespace) -> dict[str, Any]:
+    return bidding.run(options.data_dir / "ads")
+
+
+def _speed(options: argparse.Namespace) -> dict[str, Any]:
+    return speed.run(options.data_dir / "ads")
+
+
 def _parity(options: argparse.Namespace) -> dict[str, Any]:
     last = options.start + timedelta(days=options.days - 1)
     with dataset.open_training(options.data_dir / "ads") as con:
@@ -81,6 +92,8 @@ def _parser() -> argparse.ArgumentParser:
         ("load", _load, "turn the logs into Parquet files and compare them with the published counts"),
         ("leak", _leak, "show what the user tags know about the clicks"),
         ("compare", _compare, "compare click models on days before the test, and choose one (4 minutes)"),
+        ("strategies", _strategies, "compare ways to bid on days before the test, and choose one"),
+        ("speed", _speed, "measure how long a bid takes, from the request to the answer, under load"),
     ):
         commands.add_parser(name, help=text, description=text).set_defaults(run=run)
     text = "compute the features of some training days with both engines and compare every value"
