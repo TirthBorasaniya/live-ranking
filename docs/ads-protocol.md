@@ -107,8 +107,12 @@ than the bid that was logged for them.
 - the usual cost and the usual number of requests per day.
 
 **The test files hold fewer ads per day.** For campaign 1458, 205,000 were published for a test day and 440,000 for a
-training day. In the test, the usual cost and the usual number of requests are therefore multiplied by the ratio of
-these two published numbers for the campaign. A strategy learns nothing else about the test days before they begin.
+training day. In the test, a campaign therefore expects the published number of ads per test day as requests, and its
+usual cost is lowered in the same proportion. The fixed bid and the first factor are still learned from the training
+days as they are. A strategy learns nothing else about the test days before they begin.
+
+The proportion is taken from the training days that are used, as the logs show them. The published numbers for the
+training files of October also count days that overlap with the test.
 
 ### Pace
 
@@ -159,3 +163,14 @@ of this size is seen in four of five cases, and smaller ones less often:
 | 1/32 | 44% | 48% | 7% |
 
 **The choice stays** here as well, and so does what is said above about mistakes.
+
+## Running it
+
+```bash
+uv run ad-bidding rehearse
+uv run ad-bidding --write results/ad-test.json test
+```
+
+`rehearse` does the whole test on the days on which the models were compared. They are made to look like the test files:
+without the times of the clicks, and with as few ads per day. `test` opens the test days. It needs committed code,
+writes only to this file, and refuses if the file exists.
