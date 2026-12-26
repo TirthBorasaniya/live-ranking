@@ -1,0 +1,5 @@
+*
+!pyproject.toml
+!uv.lock
+!src/live_ranking
+**/__pycache__

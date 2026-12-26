@@ -1,17 +1,20 @@
-# Design: collector and storage
+# Design
 
 ## Purpose
 
-Ranking models need two things from the past: who liked what, and how popular each post was at a given moment. The
-collector stores the public Bluesky event stream so that both can be computed for any point in time, and so that
-nothing a user deleted stays behind.
+Ranking models need to know who liked what, how popular each post was at a given moment, and what readers were shown.
+The collector stores the public Bluesky event stream so that the first two can be computed for any point in time, and
+so that nothing a user deleted stays behind. The feed produces the third, which no archive has.
 
 ```
 Jetstream archive (older hours) --+
                                   +-> one hour of events -> rows -> Iceberg tables, one partition per hour
-Jetstream live stream (36 hours) -+                                    |            |
-                                                                       v            v
-                                                                 hour ledger     purge -> files removed
+Jetstream live stream (36 hours) -+                                    |          |          |
+                                                                       v          v          v
+                                                                 hour ledger    purge     ranking -> check -> list
+                                                                                                                |
+reader -> Bluesky -> gateway -> feed service <------------------------------------------------------------------+
+   +------ seen, liked, show less ------> reading history <------ what was shown
 ```
 
 ## One hour is the unit of work
@@ -26,6 +29,8 @@ the hour's partition in each table and writes a ledger entry last.
 - **Retries:** connections resume after the last event. Attempts are bounded and back off.
 - **Unreadable hour:** it is reported and skipped, so it does not hold up the others. Two in a row end the run.
 - **Format change:** an hour with more than 0.5% unreadable events counts as unreadable and is not stored.
+- **Two jobs at once:** different hours do not disturb each other. For the same hour, the second commit is refused,
+  and the next run repeats its work.
 
 Event time is always the time Jetstream saw the event. The time in the record comes from the client and can be wrong.
 
@@ -43,7 +48,7 @@ Event time is always the time Jetstream saw the event. The time in the record co
 | `hours` | complete hour | Source, counts, and how far deletes have been applied |
 
 Column statistics are turned off except for times. Iceberg would otherwise copy the start of each text and account id
-into its metadata files.
+into its metadata files. Files are written in small row groups, because a reader decodes a whole group at a time.
 
 ## What still counts
 
@@ -61,17 +66,17 @@ fact onto the first row before it drops the repeat.
 
 ## Purge
 
-Hours from the last 7 days are purged daily and older ones weekly. For each due hour, the purge decides from keys
-alone which rows count, rewrites the partition if anything changed, and records how far deletes have been applied. It
-never applies deletes past a missing hour.
+Hours from the last 7 days are purged daily and older ones weekly. A run loads the deletes, resyncs and account
+changes that concern its hours once. For each hour it then decides from keys alone which rows count, rewrites the
+partition if anything changed, and records how far deletes have been applied. It never applies deletes past a missing
+hour. A long backlog is worked off in steps of at most twelve days of deletes, so that it fits into memory.
 
 Iceberg's snapshot expiry only edits metadata. The purge therefore lists each table's files and removes those that
-nothing refers to. Files changed in the last two hours are left for the next run, in case a job is still using them.
-If a file that a table refers to is missing, nothing is removed.
+nothing refers to. A version of a table stays readable for two hours after it was replaced, in case a job is still
+using it. If a file that a table refers to is missing, nothing is removed.
 
 The purge holds one hour in memory and works within a time budget, so it fits a short-lived job. It can run while the
-collector stores new hours. If two jobs change the same hour, the second commit is refused and the next run repeats
-its work.
+collector stores new hours.
 
 ## Archive
 
@@ -83,11 +88,65 @@ it continues. When a file has changed, the client reads its index again and cont
 A host that sends no version tags is handled too, because blocks from another version do not decode.
 
 The host may redirect downloads to a delivery network, which never receives the API key. The archive also has a byte
-quota. When it is used up, the host says how long to wait, and the client waits and reports how often and for how
-long.
+quota and names it in every answer. When it is used up, the client waits as long as its caller allows, and otherwise
+ends the run without blaming the hour. `backfill --dry-run` reports the quota and the size of the download.
+
+## Ranking
+
+After every new hour, a job ranks the posts of the last 24 hours. A like counts 1 when it is given and loses half of
+its weight every three hours. Undone likes, likes of one's own posts and repeated likes by one account do not count.
+Replies, deleted posts, posts of inactive accounts, and posts that their authors labelled as unsafe are left out.
+
+Each language gets its own best 200 posts, and one more list covers all languages. Together they form one file,
+ordered by score, with at most two posts per author. Bluesky's public API is asked about every candidate first. Posts
+that no longer exist or that carry a moderation label are dropped. If this check is not possible, the last good list
+stays in use.
+
+## Feed service
+
+The service answers the requests that Bluesky defines for feeds. Bluesky waits five seconds for an answer, so the
+service only reads a finished list, which it keeps in memory.
+
+- **Lists never change.** A new one gets a new name, and a small file names the current one. The position that Bluesky
+  sends back for the next page names the list, so all pages of a visit come from the same one.
+- **Languages.** Apps send the languages a reader chose. If they have fewer than 30 posts, the reader gets all posts.
+- **Identity.** Bluesky attaches a token that is signed with the reader's key. It is checked against the public
+  directory of accounts. A reader who cannot be verified gets the same feed, but nothing is recorded.
+
+## Reading history
+
+The history records each page that was sent and each reaction that the reader's app reports: seen, liked, reposted,
+answered, quoted, shared, followed the author, more like this, less like this. A page and its reactions share a random
+number. The question of the app whether there are new posts, which nobody sees, is not recorded.
+
+An account id is replaced by a keyed hash. Everything about one reader lies in one folder with that name. The purge
+removes the folder when the account is deleted. After 90 days, storage deletes each file by itself.
+
+If the history cannot be written, the feed is still shown, and an alarm reports it.
+
+## On AWS
+
+One container image runs as six Lambda functions. EventBridge starts the jobs, S3 holds all files, and the Glue
+catalog names the current version of each table.
+
+| Function | Starts | May access |
+|---|---|---|
+| `collect` | every 15 minutes | tables |
+| `backfill` | every 15 minutes, until nothing is missing | tables, archive key |
+| `purge` | hourly at night | tables, reader key, deleting reading history |
+| `rank` | every 15 minutes | reading tables, lists |
+| `compare` | daily | reading tables |
+| `feed` | on requests, and every 5 minutes to stay warm | reading lists, reader key, adding to the reading history |
+
+A job that finds nothing to do ends after a few seconds, so a frequent schedule replaces retries and dependencies. An
+alarm fires when a job has not succeeded for some hours, whatever the reason.
+
+The gateway limits the number of requests, which bounds what a flood can cost. S3 keeps replaced and deleted files for
+one more day, so that a mistake can be undone. Secrets are created without being written to Terraform's state file.
 
 ## Not included
 
 - Follows, blocks, profiles and images.
 - Exactly-once delivery from the network. Rows are identified by record key instead.
 - Records that were deleted before their hour was collected.
+- Personal ranking. Everyone with the same languages gets the same list.

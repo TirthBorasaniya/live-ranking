@@ -55,3 +55,98 @@
 - **Alternatives.** Applying every edit would mean searching all stored hours for the original.
 - **Consequences.** Text that its author replaced never stays. A few old posts are lost, which no longer matter for a
   feed of recent posts.
+
+## 7. Load the evidence for deletes once per run
+
+- **Context.** The purge looked up the deletes, resyncs and account changes for every stored hour separately. With 90
+  days of data, that meant opening thousands of small files for each of about 470 hours a day.
+- **Decision.** A run loads them once for up to 120 hours, and judges each hour in memory. Only deletes of records
+  that can be in these hours are kept, which the time in most record keys tells. At most twelve days of deletes are
+  applied at once, so that a long backlog cannot exhaust the memory.
+- **Alternatives.** Sorting the deletes by the hour of the record they belong to would need another table and a second
+  write for each delete.
+- **Consequences.** The number of files opened no longer grows with the number of hours. The rules are unchanged.
+
+## 8. One snapshot per change, and a short history
+
+- **Context.** PyIceberg copies the list of a table's versions about twenty times in every commit. With one version
+  per hour of 90 days, storing an hour took several seconds of nothing but copying.
+- **Decision.** Each change is one overwrite, also for a new hour, and versions older than two hours are forgotten
+  before a change once there are twenty of them.
+- **Alternatives.** The public methods write two versions per hour. Appending new hours is simpler, but two jobs could
+  then store the same hour twice.
+- **Consequences.** The time to store an hour no longer depends on how many are stored. The code uses two functions
+  that PyIceberg does not document, so its version is pinned to 0.12 and tests cover both.
+
+## 9. Trust the archive with old deletes, but not with takedowns
+
+- **Context.** The first purge of a backfilled hour would have to apply up to 90 days of deletes. The archive removes
+  deleted records from its own files every few hours. In a sampled hour from the archive, records that had been
+  deleted later were gone, but not those of accounts that had been taken down.
+- **Decision.** For hours from the archive, the purge applies deletes from one day before the download on, and
+  takedowns from the beginning.
+- **Consequences.** The first purge after a backfill takes about as long as any other. If the archive stopped removing
+  deletes, records deleted earlier would stay until they expire.
+
+## 10. Scheduled functions, without a server or an orchestrator
+
+- **Context.** The work is five short jobs and a web service with few requests. Each job can tell from storage what is
+  missing.
+- **Decision.** One container image runs as several Lambda functions on fixed schedules. The backfill uses the same
+  mechanism, in runs of 14 minutes.
+- **Alternatives.** A server costs more than everything else together and needs care. A workflow engine such as
+  Airflow is a server as well, for dependencies that the ledger already covers. A container task for the backfill is a
+  few dollars cheaper, but needs a network, a cluster and someone who starts it again after a failure.
+- **Consequences.** Nothing has to be restarted by hand. A step must finish within 15 minutes and 3 GB.
+
+## 11. Popularity as a sum of likes that fade
+
+- **Context.** The first ranking has to be simple, because later models are measured against it.
+- **Decision.** Every like counts 1 when it is given and loses half of its weight every three hours. Each language has
+  its own list, because apps hide posts in other languages from the page after it was delivered.
+- **Alternatives.** Dividing the number of likes by a power of the post's age is common, but needs the full history of
+  a post whenever the score changes. A fading sum needs one number and a time, in tables and in a stream alike.
+- **Consequences.** The half-life is a guess until it can be tested on 90 days of data.
+
+## 12. Ask Bluesky about every candidate
+
+- **Context.** Authors label some unsafe posts themselves, and Bluesky's moderators label many more. In the sampled
+  hours, that was about one candidate in ten, and some of the most popular posts were among them.
+- **Decision.** Every candidate is looked up in Bluesky's public API before a list is published. Posts that are gone
+  or labelled are left out. If the answer is missing or carries no moderation labels, the last good list stays.
+- **Alternatives.** The stream of labels would allow the check without requests, but has to be collected and kept
+  complete.
+- **Consequences.** About 150 requests an hour. An outage of the API makes the list older, never unsafe.
+
+## 13. Record every page as one file, under a code for its reader
+
+- **Context.** What readers were shown cannot be recovered later, and says more about them than their public likes.
+- **Decision.** Each page is one small file, written before the answer is sent. An account id is replaced by a keyed
+  hash, which is also the name of the folder. The function that answers the internet can write these files, but not
+  read them.
+- **Alternatives.** A log stream needs no request per page, but loses entries under load, and removing one reader from
+  it means rewriting it.
+- **Consequences.** Removing a reader needs no search. Every page costs one write, about five dollars per million.
+  Beyond about 50,000 pages a day, the files should be combined.
+
+## 14. No domain name
+
+- **Context.** Bluesky finds a feed service through the host name in the feed's record.
+- **Decision.** The record names the address that AWS assigns to the gateway. If the service moves, the record is
+  updated.
+- **Alternatives.** An own domain needs certificates, a distribution and a yearly fee, to protect an address that no
+  reader ever sees.
+- **Consequences.** Subscribers keep the feed when it moves, because its address on Bluesky does not change.
+
+## 15. Rehearse in a simulated AWS, with the provider unchanged
+
+- **Context.** Building and removing everything has to be tested before it runs in an account. Moto simulates AWS inside
+  the test process, but some of its answers differ from what AWS documents and Terraform needs. S3 Control also puts
+  the account id in front of the host, which cannot be resolved for a local address.
+- **Decision.** The rehearsal uses the released provider and the real configuration. The simulation is also the
+  provider's HTTP proxy, so that no host has to be resolved. What it leaves out is added in `tests/moto_gaps.py`.
+- **Alternatives.** Dropping tags or log settings from the rehearsal, or accepting known differences in the second plan,
+  would also hide real mistakes.
+- **Consequences.** The additions depend on Moto's internals and must be checked when it is updated. The rehearsal
+  applies the policy of the bucket, but says nothing about the rights of the functions, quotas or delays of the real
+  AWS. It leaves out the budget.
