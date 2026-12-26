@@ -1,0 +1,103 @@
+{
+  "made_with": {
+    "commit": "a140c78cb521c8864e53feefade65df4021aa83c",
+    "started_at": "2026-12-26T14:54:39+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "logged": {
+      "3427": {
+        "test": {
+          "ads": 536795,
+          "clicks": 395
+        },
+        "training": {
+          "ads": 2593765,
+          "clicks": 1926
+        }
+      },
+      "1458": {
+        "test": {
+          "ads": 614638,
+          "clicks": 543
+        },
+        "training": {
+          "ads": 3083056,
+          "clicks": 2454
+        }
+      },
+      "3358": {
+        "test": {
+          "ads": 300928,
+          "clicks": 339
+        },
+        "training": {
+          "ads": 1742104,
+          "clicks": 1358
+        }
+      },
+      "3386": {
+        "test": {
+          "ads": 545421,
+          "clicks": 496
+        },
+        "training": {
+          "ads": 2847802,
+          "clicks": 2076
+        }
+      },
+      "3476": {
+        "test": {
+          "ads": 523848,
+          "clicks": 302
+        },
+        "training": {
+          "ads": 1970360,
+          "clicks": 1027
+        }
+      },
+      "2259": {
+        "test": {
+          "ads": 417197,
+          "clicks": 131
+        },
+        "training": {
+          "ads": 835556,
+          "clicks": 280
+        }
+      },
+      "2821": {
+        "test": {
+          "ads": 661964,
+          "clicks": 394
+        },
+        "training": {
+          "ads": 1322561,
+          "clicks": 843
+        }
+      },
+      "2261": {
+        "test": {
+          "ads": 343862,
+          "clicks": 97
+        },
+        "training": {
+          "ads": 687617,
+          "clicks": 207
+        }
+      },
+      "2997": {
+        "test": {
+          "ads": 156063,
+          "clicks": 533
+        },
+        "training": {
+          "ads": 312437,
+          "clicks": 1386
+        }
+      }
+    },
+    "as_published": true
+  }
+}

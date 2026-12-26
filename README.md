@@ -68,6 +68,23 @@ the features.
 
 [docs/ad-logs.md](docs/ad-logs.md) describes the data, its terms, and why the user tags are not used.
 
+## Results
+
+Each file in `results` names the commit that it was made with. `--write results/NAME.json` in front of a command makes
+one, but only from committed code.
+
+**Both feature engines compute the same.** Every value of every request was compared. The Flink job received the events
+up to a minute late and in random order.
+
+| Data | Requests | Features | Values compared | Different |
+|---|---|---|---|---|
+| [Ads, 12 June 2013](results/parity-ads-june.json) | 1.6 million | 17 | 28.0 million | none |
+| [Ads, 19 to 26 October 2013](results/parity-ads-october.json) | 2.6 million | 17 | 44.9 million | none |
+| [Bluesky, 3 hours of 26 December 2026 (UTC)](results/parity-bluesky.json) | 2.6 million | 15 | 38.6 million | none |
+
+**The ad logs are complete.** The ads and clicks of all 9 campaigns match the
+[published counts](results/ad-logs.json).
+
 ## Data and privacy
 
 The stream is public, but a stored copy is still personal data. What people read is not public at all.

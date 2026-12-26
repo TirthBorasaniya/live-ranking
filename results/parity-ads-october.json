@@ -1,0 +1,21 @@
+{
+  "made_with": {
+    "commit": "a140c78cb521c8864e53feefade65df4021aa83c",
+    "started_at": "2026-12-26T14:57:05+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "first_day": "2013-10-19",
+    "last_day": "2013-10-26",
+    "requests": 2642419,
+    "features": 17,
+    "values": 44921123,
+    "different": {},
+    "delivered_late_by_up_to_ms": 60000,
+    "seconds": {
+      "batch": 6.7,
+      "stream": 79.4
+    }
+  }
+}
