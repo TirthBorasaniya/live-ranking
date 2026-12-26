@@ -10,31 +10,17 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from live_ranking.events import LIKE, Event, from_us, to_us
-from live_ranking.rows import ARROW_SCHEMAS, HourRows
-from live_ranking.storage.current import content, current, judge, resync_sightings
+from live_ranking.rows import ARROW_SCHEMAS
+from live_ranking.storage.current import content, current, gather, judge, keys, last_keys
 from live_ranking.storage.schema import RECORDS
 from live_ranking.storage.store import HOUR, Store, floor_hour
 from tests.helpers import START, account, delete, post, reaction, tid
 from tests.histories import histories
+from tests.memory import MemoryStore
 from tests.model import Model
 
 T = to_us(START)
 DAY = 24 * 3_600_000_000
-
-
-class MemoryStore:
-    """Holds hour partitions as Arrow tables, enough for reads."""
-
-    def __init__(self, events: Iterable[Event]) -> None:
-        hours: dict[datetime, HourRows] = {}
-        for event in events:
-            hour = floor_hour(from_us(event.seen_us))
-            hours.setdefault(hour, HourRows(hour)).add(event)
-        self.hours = {hour: rows.finish() for hour, rows in hours.items()}
-
-    def stored(self, name: str, start: datetime, end: datetime) -> pa.Table:
-        found = [tables[name] for hour, tables in sorted(self.hours.items()) if start <= hour < end]
-        return pa.concat_tables(found) if found else ARROW_SCHEMAS[name].empty_table()
 
 
 def view(
@@ -50,23 +36,29 @@ def view(
     store = cast(Store, MemoryStore(events))
     if purging:
         due = [START + HOUR * n for n in range(80)]
-        known = resync_sightings(store, START, START + HOUR * 80, due)[RECORDS[name]]
-        kept = judge(store, name, start, end, through=through, sightings=known)
-        hours = [start + HOUR * n for n in range(int((end - start) / HOUR))]
-        table = pa.concat_tables([content(store, name, hour, kept) for hour in hours])
+        hours = [hour for hour in due if start <= hour < end]
+        evidence = gather(
+            store, hours, RECORDS, since=START, accounts_since=START, through=START + HOUR * 80, rewritten=due
+        )
+        stored, edits = store.snapshot(name, start, end), store.snapshot("post_edits", start, end)
+        rows, before = keys(stored, start, end), last_keys(stored, start)
+        kept = judge(name, rows, start, end, evidence, before=before, through=through)
+        table = pa.concat_tables(
+            [content(stored, hour, kept, edits if name == "posts" else None) for hour in hours]
+        )
     else:
         table = current(store, name, start, end, through=through)
-    rows = table.to_pylist()
-    assert [row["seen_at"] for row in rows] == sorted(row["seen_at"] for row in rows)
+    found_rows = table.to_pylist()
+    assert [row["seen_at"] for row in found_rows] == sorted(row["seen_at"] for row in found_rows)
     found = {
         (r["did"], r["rkey"]): (
             to_us(r["seen_at"]),
             r.get("text", ""),
             to_us(r["edited_at"]) if r.get("edited_at") else None,
         )
-        for r in rows
+        for r in found_rows
     }
-    assert len(found) == len(rows), "a record was returned twice"
+    assert len(found) == len(found_rows), "a record was returned twice"
     return found
 
 
@@ -110,6 +102,26 @@ def test_a_deleted_post_is_gone_and_the_others_stay() -> None:
         post(3, T + 2, "did:b", a, "same key, other account"),
     ]
     assert read([*events, delete(4, T + 5 * DAY // 2, "did:a", a)]) == ["two", "same key, other account"]
+
+
+@pytest.mark.parametrize("purging", [True, False])
+@pytest.mark.parametrize(
+    "key", ["self-made", "0000000000000", tid(T + 5 * DAY), tid(T - DAY // 2), "zzzzzzzzzzzzz", "a:b~c.d_e-f"]
+)
+def test_records_whose_key_says_nothing_about_their_time_are_deleted_too(key: str, purging: bool) -> None:
+    """Other clients choose their own keys, and some computers have a wrong clock."""
+    events = [
+        post(1, T, "did:a", key, "gone"),
+        post(2, T + 1, "did:b", key, "same key, other account"),
+        post(3, T + 2, "did:a", tid(T + 2), "usual key"),
+        reaction(4, T + 3, "did:c", key, ("did:b", key)),
+        delete(5, T + 2 * DAY, "did:a", key),
+        delete(6, T + 2 * DAY + 1, "did:c", key, LIKE),
+    ]
+    end, through = START + HOUR, START + 72 * HOUR
+    posts = view(events, "posts", START, end, through, purging=purging)
+    assert {text for _, text, _ in posts.values()} == {"same key, other account", "usual key"}
+    assert view(events, "likes", START, end, through, purging=purging) == {}
 
 
 def test_deleting_a_like_leaves_a_post_with_the_same_key() -> None:

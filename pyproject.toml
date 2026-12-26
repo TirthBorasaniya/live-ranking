@@ -5,6 +5,8 @@ description = "Personalized Bluesky feed and ranking platform"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "boto3>=1.42",
+    "cryptography>=46",
     "duckdb>=1.4",
     "httpx>=0.28",
     "libipld>=3.3",
@@ -18,7 +20,15 @@ dependencies = [
 live-ranking = "live_ranking.cli:main"
 
 [dependency-groups]
-dev = ["hypothesis>=6.140", "mypy>=1.18", "pytest>=8.4", "pytest-xdist>=3.8", "ruff>=0.14"]
+dev = [
+    "boto3-stubs[s3,ssm]>=1.42",
+    "hypothesis>=6.140",
+    "moto[apigatewayv2,glue,s3,server,ssm]>=5.1",
+    "mypy>=1.18",
+    "pytest>=8.4",
+    "pytest-xdist>=3.8",
+    "ruff>=0.14",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -54,4 +64,10 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra -n auto"
-filterwarnings = ["error", "ignore::DeprecationWarning:pyiceberg.*", "ignore::DeprecationWarning:pyparsing.*"]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning:pyiceberg.*",
+    "ignore::DeprecationWarning:pyparsing.*",
+    # boto3 leaves connections to the simulated AWS open.
+    "ignore:unclosed <socket:ResourceWarning",
+]

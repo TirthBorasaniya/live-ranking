@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from live_ranking.events import LIKE, POST, REPOST, TID_ALPHABET, Event, from_us, to_us
+from live_ranking.events import LIKE, POST, REPOST, TID_ALPHABET, Event, from_us
 from live_ranking.jobs import entry_for
 from live_ranking.rows import HourRows
 from live_ranking.storage.store import Store, floor_hour
@@ -27,8 +27,7 @@ def iso(time_us: int) -> str:
 def post(
     seq: int, time_us: int, did: str, rkey: str, text: str, *, kind: str = "create", **extra: Any
 ) -> Event:
-    created = min(time_us, to_us(START) + 10**12)
-    return Event(seq, time_us, did, kind, POST, rkey, {"text": text, "createdAt": iso(created), **extra})
+    return Event(seq, time_us, did, kind, POST, rkey, {"text": text, "createdAt": iso(time_us), **extra})
 
 
 def reaction(
@@ -61,9 +60,9 @@ def write_all(store: Store, start: datetime, hours: int, events: Iterable[Event]
         split[floor_hour(from_us(event.seen_us))].add(event)
     entries = {}
     for hour, rows in split.items():
-        for name, table in rows.finish().items():
+        for name, table in rows.finish().items() if rows.events else ():
             if table.num_rows:
-                store.replace_hours(name, [(hour, table)])
+                store.replace_hours(name, [hour], [(hour, table)])
         entries[hour] = entry_for(rows, source="test", host="test", at=datetime.now(UTC))
     store.update_ledger(lambda ledger: ledger | entries)
 

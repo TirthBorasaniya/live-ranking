@@ -8,16 +8,36 @@ table's files and removes the ones nothing refers to.
 import logging
 import time
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final
 
 import pyarrow as pa
+import pyarrow.compute as pc
 from pyiceberg.table import Table
 
-from live_ranking.storage.current import RESYNC_SETTLES, content, judge, resync_sightings
+from live_ranking.storage.current import (
+    HOST_OVERLAP,
+    REPEAT_WINDOW,
+    RESYNC_SETTLES,
+    Evidence,
+    content,
+    gather,
+    judge,
+    keys,
+    last_keys,
+)
 from live_ranking.storage.schema import RECORDS, SCHEMAS
-from live_ranking.storage.store import HOUR, HourEntry, Store, floor_hour, horizon, list_files, open_location
+from live_ranking.storage.store import (
+    HOUR,
+    KEEP_VERSIONS,
+    HourEntry,
+    Store,
+    count_old_versions,
+    floor_hour,
+    horizon,
+)
 
 log = logging.getLogger(__name__)
 
@@ -28,8 +48,15 @@ RECENT: Final = timedelta(days=7)
 RECENT_EVERY: Final = timedelta(hours=20)
 OLDER_EVERY: Final = timedelta(days=6, hours=12)
 CHUNK: Final = timedelta(hours=6)
+# How many hours share one loading of the evidence, and how many days of deletes that may cover. Together they
+# bound the memory of a run, also after the purge has not run for weeks.
+BATCH_HOURS: Final = 120
+MAX_SPAN: Final = timedelta(days=12)
+# The archive removes deleted records from its own files every few hours. This margin is generous.
+ARCHIVE_SETTLES: Final = timedelta(days=1)
 # Files younger than this may belong to a write or a read that is still running.
-GRACE: Final = timedelta(hours=2)
+GRACE: Final = KEEP_VERSIONS
+READ_AT_ONCE: Final = 16
 
 
 class StorageDamaged(Exception):
@@ -51,11 +78,16 @@ class PurgeReport:
 
 @dataclass(frozen=True, slots=True)
 class _Chunk:
-    """Hours that are committed together. Deletes seen in [since, through) are applied to them."""
+    """Hours that are committed together. Deletes seen in [since, through) are applied to them.
+
+    ``complete`` says that no later deletes are known. Otherwise the hours stay due.
+    """
 
     hours: list[datetime]
-    through: datetime
     since: datetime
+    accounts_since: datetime
+    through: datetime
+    complete: bool
 
 
 def purge(
@@ -75,32 +107,36 @@ def purge(
     """
     report = PurgeReport()
     ledger = store.ledger()
-    chunks = [
-        _Chunk(
-            hours, through, min(ledger[hour].purged_through or hour for hour in hours) - 2 * RESYNC_SETTLES
-        )
-        for hours, through in _chunks(ledger, now, everything)
-    ]
-    if chunks:
-        since = min(chunk.since for chunk in chunks) - RESYNC_SETTLES
-        due = [hour for chunk in chunks for hour in chunk.hours]
-        sightings = resync_sightings(store, since, max(chunk.through for chunk in chunks), due)
+    waiting = list(_chunks(ledger, now, everything))
     started, slowest = clock(), 0.0
     # Oldest first, so that a first row is always rewritten before a later repeat of it is dropped.
-    for number, chunk in enumerate(chunks):
+    due = [hour for chunk in waiting for hour in chunk.hours]
+    evidence, loaded = None, 0
+    for number, chunk in enumerate(waiting):
         spent = clock() - started
         if budget is not None and number and spent + slowest > budget.total_seconds():
-            report.hours_left = sum(len(left.hours) for left in chunks[number:])
+            report.hours_left = sum(len(left.hours) for left in waiting[number:])
             break
-        for name, kind in RECORDS.items():
-            store.replace_hours(name, _rewritten(store, name, chunk, sightings[kind], report))
-        store.mark_purged(dict.fromkeys(chunk.hours, chunk.through), now, judged=ledger)
+        if evidence is None or number == loaded:
+            batch = _batch(waiting[number:])
+            evidence, loaded = None, number + len(batch)  # frees the last one before loading the next
+            evidence = gather(
+                store,
+                [hour for each in batch for hour in each.hours],
+                RECORDS,
+                since=min(each.since for each in batch),
+                accounts_since=min(each.accounts_since for each in batch),
+                through=max(each.through for each in batch),
+                rewritten=due,
+            )
+        for name in RECORDS:
+            store.replace_hours(name, chunk.hours, _rewritten(store, name, chunk, evidence, report))
+        store.mark_purged(chunk.hours, chunk.through, now if chunk.complete else None, judged=ledger)
         report.hours += len(chunk.hours)
         slowest = max(slowest, clock() - started - spent)
-    # Only now: what expires early may be evidence that the rows above needed.
     _drop_expired(store, now)
     for table in store.tables():
-        files, size = remove_unreferenced(table, older_than=remove_before or now - GRACE)
+        files, size = remove_unreferenced(store, table, older_than=remove_before or now - GRACE)
         report.files_removed += files
         report.bytes_removed += size
     return report
@@ -113,40 +149,67 @@ def _due(entry: HourEntry, now: datetime, everything: bool) -> bool:
     return now - entry.purged_at >= every
 
 
-def _chunks(
-    ledger: Mapping[datetime, HourEntry], now: datetime, everything: bool
-) -> Iterator[tuple[list[datetime], datetime]]:
-    """Group due hours into runs of at most CHUNK, each with how far deletes are known for it."""
+def _applied_through(entry: HourEntry) -> datetime:
+    """Return up to when deletes are already applied to the stored rows of an hour."""
+    if entry.purged_through is not None:
+        return entry.purged_through
+    if entry.source == "archive":
+        return max(entry.hour, entry.collected_at - ARCHIVE_SETTLES)
+    return entry.hour
+
+
+def _chunks(ledger: Mapping[datetime, HourEntry], now: datetime, everything: bool) -> Iterator[_Chunk]:
+    """Group due hours into runs of at most CHUNK, each with the deletes that have to be applied to it."""
     due = [hour for hour in sorted(ledger) if _due(ledger[hour], now, everything)]
     while due:
         start, size = due[0], 1
         while size < len(due) and due[size] == start + HOUR * size and HOUR * size < CHUNK:
             size += 1
-        yield due[:size], horizon(ledger, start)
-        due = due[size:]
+        hours, due = due[:size], due[size:]
+        since = min(_applied_through(ledger[hour]) for hour in hours) - 2 * RESYNC_SETTLES
+        # The archive keeps records of accounts that were taken down, so those are looked up from the start.
+        accounts_since = min(ledger[hour].purged_through or hour for hour in hours) - 2 * RESYNC_SETTLES
+        known = horizon(ledger, start)
+        through = max(hours[-1] + HOUR, min(known, floor_hour(since + MAX_SPAN)))
+        yield _Chunk(hours, since, accounts_since, through, complete=through == known)
+
+
+def _batch(waiting: list[_Chunk]) -> list[_Chunk]:
+    """Return the next chunks that share one loading of the evidence."""
+    size = hours = 0
+    first, last = waiting[0].since, waiting[0].through
+    for chunk in waiting:
+        first, last = min(first, chunk.since), max(last, chunk.through)
+        hours += len(chunk.hours)
+        if size and (hours > BATCH_HOURS or last - first > MAX_SPAN):
+            break
+        size += 1
+    return waiting[:size]
 
 
 def _rewritten(
-    store: Store, name: str, chunk: _Chunk, sightings: pa.Table, report: PurgeReport
+    store: Store, name: str, chunk: _Chunk, evidence: Evidence, report: PurgeReport
 ) -> Iterator[tuple[datetime, pa.Table]]:
     """Yield the new content of each hour that holds rows which no longer count. Keeps one hour in memory."""
-    columns = ["seq", "sent_again_at", *(["edited_at"] if name == "posts" else [])]
+    start, stop = chunk.hours[0], chunk.hours[-1] + HOUR
+    stored = store.snapshot(name, start - HOUR, stop)
+    edits = store.snapshot("post_edits", start, stop + REPEAT_WINDOW) if name == "posts" else None
+    following = last_keys(stored, start)
     for hour in chunk.hours:
-        source = store.stored(name, hour, hour + HOUR)
-        before = source.select(columns) if isinstance(source, pa.Table) else source.to_table(columns=columns)
-        if not before.num_rows:
+        end, before = hour + HOUR, following
+        records = keys(stored, hour, end)
+        following = records.filter(pc.greater_equal(records["seen_at"], end - HOST_OVERLAP))
+        if not records.num_rows:
             continue
-        kept = judge(
-            store, name, hour, hour + HOUR, through=chunk.through, since=chunk.since, sightings=sightings
-        )
-        removed = before.num_rows - kept.num_rows
-        edited = _updated(before, kept, "edited_at") if name == "posts" else 0
-        if removed or edited or _updated(before, kept, "sent_again_at"):
+        kept = judge(name, records, hour, end, evidence, before=before, through=chunk.through)
+        removed = records.num_rows - kept.num_rows
+        edited = _updated(records, kept, "edited_at") if name == "posts" else 0
+        if removed or edited or _updated(records, kept, "sent_again_at"):
             report.partitions_rewritten += 1
             report.posts_edited += edited
             if removed:
                 report.rows_removed[name] = report.rows_removed.get(name, 0) + removed
-            yield hour, content(store, name, hour, kept)
+            yield hour, content(stored, hour, kept, edits)
 
 
 def _updated(before: pa.Table, kept: pa.Table, column: str) -> int:
@@ -164,48 +227,44 @@ def _updated(before: pa.Table, kept: pa.Table, column: str) -> int:
 def _drop_expired(store: Store, now: datetime) -> None:
     """Drop partitions past retention, data before ledger so that a crash cannot orphan stored rows."""
     cutoff = floor_hour(now - RETENTION)
+    applied = [_applied_through(entry) for hour, entry in store.ledger().items() if hour >= cutoff]
+    # What expires early may still be evidence for hours that wait for their purge.
+    needed = min(applied, default=now) - 2 * RESYNC_SETTLES
     for name in SCHEMAS:
-        store.drop_before(name, floor_hour(now - SHORT_RETENTION.get(name, RETENTION)))
+        early = SHORT_RETENTION.get(name)
+        store.drop_before(name, max(cutoff, floor_hour(min(now - early, needed))) if early else cutoff)
     store.update_ledger(lambda ledger: {hour: entry for hour, entry in ledger.items() if hour >= cutoff})
 
 
-def remove_unreferenced(table: Table, *, older_than: datetime) -> tuple[int, int]:
+def remove_unreferenced(store: Store, table: Table, *, older_than: datetime) -> tuple[int, int]:
     """Expire all snapshots but the current one and remove the files that nothing refers to any more.
 
     Returns the number of files and bytes removed. Files changed after ``older_than`` are left alone.
     """
-    current_id = table.metadata.current_snapshot_id
-    limit = older_than.timestamp() * 1000
-    snapshots = table.metadata.snapshots
-    old = [s.snapshot_id for s in snapshots if s.snapshot_id != current_id and s.timestamp_ms < limit]
-    if old:
-        table.maintenance.expire_snapshots().by_ids(old).commit()
+    if count_old_versions(table, older_than):
+        table.maintenance.expire_snapshots().older_than(older_than).commit()
         table.refresh()
-    referenced = {open_location(location)[1] for location in referenced_files(table)}
-    filesystem, _ = open_location(table.location())
-    found = {info.path: info for info in list_files(table.location())}
+    referenced = {store.key(location) for location in referenced_files(table)}
+    found = store.files(table)
     if missing := referenced - found.keys():
         raise StorageDamaged(f"{len(missing)} files of table {table.name()[-1]} are missing")
-    files = size = 0
-    for path, info in found.items():
-        if path not in referenced and info.mtime is not None and info.mtime < older_than:
-            filesystem.delete_file(path)
-            files += 1
-            size += info.size
-    return files, size
+    unused = [item for key, item in found.items() if key not in referenced and item.changed_at < older_than]
+    store.objects.remove(item.key for item in unused)
+    return len(unused), sum(item.size for item in unused)
 
 
 def referenced_files(table: Table) -> set[str]:
     """Return every data and metadata file that the current table metadata points to."""
     files = {table.metadata_location, *(entry.metadata_file for entry in table.metadata.metadata_log)}
-    manifests = {}
-    for snapshot in table.metadata.snapshots:
-        files.add(snapshot.manifest_list)
-        manifests.update({manifest.manifest_path: manifest for manifest in snapshot.manifests(table.io)})
-    for path, manifest in manifests.items():
-        files.add(path)
-        files.update(
-            entry.data_file.file_path
-            for entry in manifest.fetch_manifest_entry(table.io, discard_deleted=True)
+    snapshots = table.metadata.snapshots
+    files.update(snapshot.manifest_list for snapshot in snapshots)
+    # Hundreds of tiny files. On S3, waiting for one after the other would take most of the time of a run.
+    with ThreadPoolExecutor(READ_AT_ONCE) as pool:
+        lists = pool.map(lambda snapshot: snapshot.manifests(table.io), snapshots)
+        manifests = {manifest.manifest_path: manifest for found in lists for manifest in found}
+        files.update(manifests)
+        entries = pool.map(
+            lambda manifest: manifest.fetch_manifest_entry(table.io, discard_deleted=True), manifests.values()
         )
+        files.update(entry.data_file.file_path for found in entries for entry in found)
     return files

@@ -43,6 +43,10 @@ class SourceError(Exception):
     """The source failed after bounded retries."""
 
 
+class SourceBusy(SourceError):
+    """The source asks for a longer break than the caller can wait. Nothing is wrong with the hour."""
+
+
 class Source(Protocol):
     """Yields events with ``start_us <= seen_us < end_us`` in ``seq`` order, or raises."""
 
@@ -66,6 +70,12 @@ def tid_time_us(rkey: str) -> int | None:
             return None
         value = value << 5 | digit
     return value >> 10
+
+
+def first_tid(time_us: int) -> str:
+    """Return the lowest TID of a moment. TIDs sort in the order of the times in them."""
+    value = time_us << 10
+    return "".join(TID_ALPHABET[value >> shift & 31] for shift in range(60, -1, -5))
 
 
 def parse_time_us(text: object) -> int | None:

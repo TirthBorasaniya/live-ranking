@@ -1,7 +1,9 @@
 """Hour partitions in Iceberg tables, and the ledger that says which hours are complete."""
 
+import itertools
+import os
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -19,12 +21,16 @@ from pyiceberg.exceptions import (
     NoSuchTableError,
     TableAlreadyExistsError,
 )
-from pyiceberg.io.pyarrow import schema_to_pyarrow
+from pyiceberg.expressions.parser import parse
+from pyiceberg.io.pyarrow import _dataframe_to_data_files, schema_to_pyarrow
+from pyiceberg.manifest import DataFile
 from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
 from pyiceberg.schema import Schema
 from pyiceberg.table import Table
+from pyiceberg.table.snapshots import Operation
 
 from live_ranking.events import from_us
+from live_ranking.objects import Bucket, Folder, Item, Objects
 from live_ranking.rows import ARROW_SCHEMAS
 from live_ranking.storage.schema import BY_HOUR, LEDGER, PROPERTIES, SCHEMAS
 
@@ -32,6 +38,15 @@ HOUR: Final = timedelta(hours=1)
 LEDGER_NAME: Final = "hours"
 LEDGER_ARROW: Final = schema_to_pyarrow(LEDGER, include_field_ids=False)
 LEDGER_ATTEMPTS: Final = 8
+# A job that began with an older version of a table can still read it for this long. No job runs longer.
+KEEP_VERSIONS: Final = timedelta(hours=2)
+# PyIceberg copies the list of versions many times in every commit, so the list has to stay short.
+MAX_OLD_VERSIONS: Final = 20
+# Files of these tables hold up to a million rows, and reading several at once takes a lot of memory. The
+# others are small. For those, waiting for one after the other would take longest.
+LARGE: Final = frozenset({"posts", "likes", "reposts"})
+# All tables are below this folder of the data directory or bucket.
+WAREHOUSE: Final = "warehouse/"
 
 type Ledger = dict[datetime, HourEntry]
 
@@ -67,26 +82,94 @@ class HourEntry:
     purged_through: datetime | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """The hour partitions of a table in [start, end), all in the same version of the table."""
+
+    name: str
+    start: datetime
+    end: datetime
+    files: Mapping[datetime, list[str]]
+    filesystem: pafs.FileSystem
+
+    def rows(self, start: datetime, end: datetime) -> ds.Dataset | pa.Table:
+        """Open the rows of the hours in [start, end) lazily, exactly as stored."""
+        if start < end and not (self.start <= start and end <= self.end):
+            raise ValueError(f"{self.name} was not planned for this period")
+        paths = [path for hour in sorted(self.files) if start <= hour < end for path in self.files[hour]]
+        if not paths:
+            return ARROW_SCHEMAS[self.name].empty_table()
+        return ds.dataset(paths, ARROW_SCHEMAS[self.name], format="parquet", filesystem=self.filesystem)
+
+    def scan(
+        self, start: datetime, end: datetime, columns: Sequence[str], where: ds.Expression | None = None
+    ) -> pa.RecordBatchReader:
+        """Stream some columns of the hours in [start, end). The stream can be read once."""
+        rows = self.rows(start, end)
+        if isinstance(rows, pa.Table):
+            return rows.select(list(columns)).to_reader()
+        files = 1 if self.name in LARGE else 16
+        scanner = rows.scanner(
+            columns=list(columns), filter=where, batch_readahead=2, fragment_readahead=files
+        )
+        return scanner.to_reader()
+
+
 class Store:
     """Access to the tables. All writes replace whole hour partitions, so repeating one changes nothing."""
 
-    def __init__(self, catalog: Catalog, *, namespace: str = "bluesky", max_bytes: int | None = None) -> None:
+    def __init__(
+        self,
+        catalog: Catalog,
+        objects: Objects,
+        filesystem: pafs.FileSystem,
+        root: str,
+        *,
+        namespace: str = "bluesky",
+        max_bytes: int | None = None,
+    ) -> None:
+        """``root`` is the location of ``objects`` as the catalog writes it. It ends with a slash."""
         self.catalog = catalog
+        self.objects = objects
+        self.filesystem = filesystem
+        self.root = root
         self.namespace = namespace
         self.max_bytes = max_bytes
-        # Data files per hour, planned once per table version. Planning reads every manifest.
-        self._index: dict[str, tuple[str, dict[datetime, list[str]]]] = {}
+        self._used: int | None = None
 
     @classmethod
-    def local(cls, root: Path, *, max_bytes: int | None = None) -> Self:
+    def local(cls, folder: Path, *, max_bytes: int | None = None) -> Self:
         """Open a store in a private directory, with a SQLite catalog."""
-        root = root.expanduser().resolve()
-        (root / "warehouse").mkdir(mode=0o700, parents=True, exist_ok=True)
-        root.chmod(0o700)
+        folder = folder.expanduser().resolve()
+        (folder / WAREHOUSE).mkdir(mode=0o700, parents=True, exist_ok=True)
+        folder.chmod(0o700)
+        root = f"file://{folder}/"
         catalog = SqlCatalog(
-            "local", uri=f"sqlite:///{root / 'catalog.db'}", warehouse=f"file://{root / 'warehouse'}"
+            "local", uri=f"sqlite:///{folder / 'catalog.db'}", warehouse=root + WAREHOUSE.rstrip("/")
         )
-        return cls(catalog, max_bytes=max_bytes)
+        return cls(catalog, Folder(folder), pafs.LocalFileSystem(), root, max_bytes=max_bytes)
+
+    @classmethod
+    def on_aws(cls, bucket: str, database: str, region: str, *, max_bytes: int | None = None) -> Self:
+        """Open the tables of a Glue database, with their files in an S3 bucket.
+
+        Credentials come from the environment.
+        """
+        import boto3
+        from botocore.config import Config
+        from pyiceberg.catalog.glue import GlueCatalog
+
+        root = f"s3://{bucket}/"
+        properties = {"client.region": region, "warehouse": root + WAREHOUSE.rstrip("/")}
+        options: dict[str, Any] = {"region": region}
+        # Tests replace AWS with this variable. boto3 follows it by itself, but pyarrow has to be told.
+        if endpoint := os.environ.get("AWS_ENDPOINT_URL"):
+            properties["s3.endpoint"] = options["endpoint_override"] = endpoint
+        limits = Config(connect_timeout=5, read_timeout=60, retries={"mode": "standard", "max_attempts": 5})
+        client = boto3.client("s3", region_name=region, config=limits)
+        files = pafs.S3FileSystem(**options, retry_strategy=pafs.AwsStandardS3RetryStrategy(max_attempts=5))
+        catalog = GlueCatalog("aws", **properties)
+        return cls(catalog, Bucket(bucket, client), files, root, namespace=database, max_bytes=max_bytes)
 
     def __enter__(self) -> Self:
         return self
@@ -107,13 +190,26 @@ class Store:
             return _migrated(self.catalog.load_table(identifier), schema, properties)
         except NoSuchTableError:
             pass
-        with suppress(NamespaceAlreadyExistsError):
-            self.catalog.create_namespace(self.namespace)
+        # On AWS the database already exists, and jobs may not create one.
+        if not self.catalog.namespace_exists(self.namespace):
+            with suppress(NamespaceAlreadyExistsError):
+                self.catalog.create_namespace(self.namespace)
         try:
             spec = UNPARTITIONED_PARTITION_SPEC if ledger else BY_HOUR
             return self.catalog.create_table(identifier, schema, partition_spec=spec, properties=properties)
         except TableAlreadyExistsError:
             return self.catalog.load_table(identifier)
+
+    def _trimmed(self, name: str) -> Table:
+        """Load a table for a change, and first forget its old versions if there are many."""
+        table = self.table(name)
+        limit = datetime.now(UTC) - KEEP_VERSIONS
+        if count_old_versions(table, limit) < MAX_OLD_VERSIONS:
+            return table
+        # Another job may be changing the table. Then the next change trims it.
+        with suppress(CommitFailedException):
+            table.maintenance.expire_snapshots().older_than(limit).commit()
+        return self.table(name)
 
     def tables(self) -> list[Table]:
         """Return every table, the ledger last."""
@@ -136,20 +232,40 @@ class Store:
 
         self.update_ledger(reopen)
         for name in SCHEMAS:
-            self.replace_hours(name, [(entry.hour, tables[name])])
+            self.replace_hours(name, [entry.hour], [(entry.hour, tables[name])])
         self.update_ledger(lambda ledger: ledger | {entry.hour: entry})
 
-    def replace_hours(self, name: str, rows: Iterable[tuple[datetime, pa.Table]]) -> None:
+    def replace_hours(
+        self, name: str, hours: Sequence[datetime], rows: Iterable[tuple[datetime, pa.Table]]
+    ) -> None:
         """Make each table the whole content of its hour partition. Everything becomes visible in one commit.
 
-        ``rows`` may be a generator: each table is written to storage before the next one is asked for.
+        ``hours`` are the hours that ``rows`` may hold. ``rows`` may be a generator: each table is written to
+        storage before the next one is asked for.
         """
-        with self.table(name).transaction() as transaction:
+        table = self._trimmed(name)
+        stored = _files_by_hour(table, min(hours), max(hours) + HOUR)
+        number = itertools.count()
+        with table.transaction() as transaction:
+            # One step for all hours. Appending would let two jobs store the same new hour side by side.
+            change = transaction.update_snapshot().overwrite()
+            change._isolation_operation = Operation.OVERWRITE
+            changed = False
             for hour, new in rows:
-                if self.files(name, hour, hour + HOUR):
-                    transaction.overwrite(new, overwrite_filter=f"seen_hour == '{hour.isoformat()}'")
-                elif new.num_rows:
-                    transaction.append(new)
+                change.delete_by_predicate(parse(f"seen_hour == '{hour.isoformat()}'"))
+                for file in stored.get(hour, []):
+                    change.delete_data_file(file)
+                    changed = True
+                if new.num_rows:
+                    for file in _dataframe_to_data_files(
+                        transaction.table_metadata, new, table.io, change.commit_uuid, number
+                    ):
+                        change.append_data_file(file)
+                        if self._used is not None:
+                            self._used += file.file_size_in_bytes
+                    changed = True
+            if changed:
+                change.commit()
 
     def drop_before(self, name: str, cutoff: datetime) -> None:
         """Delete whole partitions older than ``cutoff``."""
@@ -159,9 +275,16 @@ class Store:
             table.delete(old)
 
     def check_space(self) -> None:
-        """Raise StorageFull if the limit is reached. Checked before each hour is written."""
-        if self.max_bytes is not None and (used := self.stored_bytes()) >= self.max_bytes:
-            raise StorageFull(f"{used} bytes stored, limit is {self.max_bytes}")
+        """Raise StorageFull if the limit is reached. Checked before each hour is written.
+
+        All files are listed only once. After that, what this store writes is added to the sum.
+        """
+        if self.max_bytes is None:
+            return
+        if self._used is None:
+            self._used = self.stored_bytes()
+        if self._used >= self.max_bytes:
+            raise StorageFull(f"{self._used} bytes stored, limit is {self.max_bytes}")
 
     # ----- ledger -----
 
@@ -172,7 +295,7 @@ class Store:
     def update_ledger(self, change: Callable[[Ledger], Ledger]) -> None:
         """Apply ``change`` to the latest ledger, starting again if another job commits first."""
         for attempt in range(LEDGER_ATTEMPTS):
-            table = self.table(LEDGER_NAME)
+            table = self._trimmed(LEDGER_NAME)
             before = _entries(table)
             after = change(dict(before))
             if after == before:
@@ -188,43 +311,50 @@ class Store:
                 time.sleep(0.05 * 2**attempt)
         raise CommitFailedException(f"ledger update lost {LEDGER_ATTEMPTS} races")
 
-    def mark_purged(self, through: Mapping[datetime, datetime], at: datetime, *, judged: Ledger) -> None:
-        """Record how far deletes have been applied. Skips hours collected again since ``judged`` was read."""
+    def mark_purged(
+        self, hours: Iterable[datetime], through: datetime, at: datetime | None, *, judged: Ledger
+    ) -> None:
+        """Record how far deletes have been applied. Skips hours collected again since ``judged`` was read.
+
+        ``at`` is None if later deletes are known but not applied yet. The hours then stay due.
+        """
+        marked = set(hours)
 
         def change(ledger: Ledger) -> Ledger:
-            for hour, moment in through.items():
-                entry = ledger.get(hour)
-                if entry and entry.collected_at == judged[hour].collected_at:
-                    ledger[hour] = replace(entry, purged_at=at, purged_through=moment)
+            for hour in marked & ledger.keys():
+                if ledger[hour].collected_at == judged[hour].collected_at:
+                    ledger[hour] = replace(ledger[hour], purged_at=at, purged_through=through)
             return ledger
 
         self.update_ledger(change)
 
     # ----- reads -----
 
-    def files(self, name: str, start: datetime, end: datetime) -> list[str]:
-        """Return the data files of the hour partitions in [start, end)."""
-        table = self.table(name)
-        version, index = self._index.get(name, ("", {}))
-        if version != table.metadata_location:
-            index = {}
-            for task in table.scan().plan_files():
-                index.setdefault(from_us(task.file.partition[0]), []).append(task.file.file_path)
-            self._index[name] = (table.metadata_location, index)
-        return [path for hour, paths in index.items() if start <= hour < end for path in paths]
+    def snapshot(self, name: str, start: datetime, end: datetime) -> Snapshot:
+        """Find the files of the hour partitions in [start, end). Reads through it need no more planning."""
+        files = _files_by_hour(self.table(name), start, end) if start < end else {}
+        paths = {hour: [_path(file.file_path) for file in found] for hour, found in files.items()}
+        return Snapshot(name, start, end, paths, self.filesystem)
 
     def stored(self, name: str, start: datetime, end: datetime) -> ds.Dataset | pa.Table:
         """Open the rows of the hour partitions in [start, end) lazily, exactly as stored."""
-        paths = self.files(name, start, end)
-        if not paths:
-            return ARROW_SCHEMAS[name].empty_table()
-        filesystem, _ = open_location(paths[0])
-        local = [open_location(path)[1] for path in paths]
-        return ds.dataset(local, schema=ARROW_SCHEMAS[name], format="parquet", filesystem=filesystem)
+        return self.snapshot(name, start, end).rows(start, end)
+
+    # ----- files -----
+
+    def key(self, location: str) -> str:
+        """Return the key of a file that the catalog or a table refers to."""
+        if not location.startswith(self.root):
+            raise ValueError("a table refers to a file outside of this store")
+        return location.removeprefix(self.root)
+
+    def files(self, table: Table) -> dict[str, Item]:
+        """Return every file of a table by key, including those that it no longer refers to."""
+        return {item.key: item for item in self.objects.items(self.key(table.location()) + "/")}
 
     def stored_bytes(self) -> int:
         """Return the size of every file on storage, including ones no table refers to."""
-        return sum(info.size for table in self.tables() for info in list_files(table.location()))
+        return sum(item.size for item in self.objects.items(WAREHOUSE))
 
 
 def horizon(ledger: Mapping[datetime, Any], hour: datetime) -> datetime:
@@ -249,21 +379,24 @@ def floor_hour(moment: datetime) -> datetime:
     return moment.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
 
 
-def open_location(location: str) -> tuple[pafs.FileSystem, str]:
-    """Return the file system and path of a table location. Paths are used as written, never unquoted."""
-    scheme, _, path = location.partition("://")
-    if scheme == "file":
-        return pafs.LocalFileSystem(), path
-    if scheme == "s3":
-        return pafs.S3FileSystem(), path
-    raise ValueError(f"unsupported location: {scheme}")
+def count_old_versions(table: Table, limit: datetime) -> int:
+    """Count the snapshots made before ``limit``, except the current one, which always stays."""
+    current, limit_ms = table.metadata.current_snapshot_id, limit.timestamp() * 1000
+    return sum(s.snapshot_id != current and s.timestamp_ms < limit_ms for s in table.metadata.snapshots)
 
 
-def list_files(location: str) -> Iterable[pafs.FileInfo]:
-    """List every file under a table location."""
-    filesystem, path = open_location(location)
-    found = filesystem.get_file_info(pafs.FileSelector(path, recursive=True, allow_not_found=True))
-    return [info for info in found if info.type == pafs.FileType.File]
+def _files_by_hour(table: Table, start: datetime, end: datetime) -> dict[datetime, list[DataFile]]:
+    """Return the data files of the hours in [start, end). The filter also skips metadata of other hours."""
+    hours: dict[datetime, list[DataFile]] = {}
+    period = f"seen_hour >= '{start.isoformat()}' and seen_hour < '{end.isoformat()}'"
+    for task in table.scan(row_filter=period).plan_files():
+        hours.setdefault(from_us(task.file.partition[0]), []).append(task.file)
+    return hours
+
+
+def _path(location: str) -> str:
+    """Return the path that pyarrow uses for a location. It is taken as written, never unquoted."""
+    return location.partition("://")[2]
 
 
 def _migrated(table: Table, wanted: Schema, properties: Mapping[str, str]) -> Table:

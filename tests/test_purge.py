@@ -1,7 +1,9 @@
 import tempfile
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pytest
@@ -12,8 +14,8 @@ from live_ranking.events import LIKE, REPOST, Event, from_us, to_us
 from live_ranking.storage.current import current
 from live_ranking.storage.purge import RETENTION, StorageDamaged, purge, referenced_files, remove_unreferenced
 from live_ranking.storage.schema import RECORDS
-from live_ranking.storage.store import HOUR, Store, floor_hour, list_files, open_location
-from tests.helpers import START, delete, post, reaction, tid, write, write_all
+from live_ranking.storage.store import HOUR, Snapshot, Store, floor_hour
+from tests.helpers import START, account, delete, post, reaction, tid, write, write_all
 from tests.histories import histories
 from tests.model import Model
 
@@ -26,11 +28,22 @@ def soon() -> datetime:
     return datetime.now(UTC) + timedelta(minutes=1)
 
 
+def paths(store: Store, name: str) -> list[Path]:
+    """Return every file under the table, whether or not the table still refers to it."""
+    folder = Path(store.table(name).location().removeprefix("file://"))
+    return sorted(path for path in folder.rglob("*") if path.is_file())
+
+
+def hours_with(store: Store, name: str, hours: int) -> list[datetime]:
+    """Return the first ``hours`` hours for which the table has files."""
+    return sorted(store.snapshot(name, START, START + hours * HOUR).files)
+
+
 def on_disk(store: Store, name: str = "posts") -> list[str]:
     """Read every data file under the table, whether or not the table still refers to it."""
     import pyarrow.parquet as pq
 
-    files = [info.path for info in list_files(store.table(name).location()) if info.path.endswith(".parquet")]
+    files = [path for path in paths(store, name) if path.suffix == ".parquet"]
     return sorted(
         str(row.get("text", row["rkey"]))
         for path in files
@@ -117,8 +130,8 @@ def test_purging_at_any_time_leaves_exactly_the_live_records(
             assert len(found) == len(stored)
             assert found == expected[name]
         for table in store.tables():
-            kept = {open_location(location)[1] for location in referenced_files(table)}
-            assert {info.path for info in list_files(table.location())} == kept
+            kept = {store.key(location) for location in referenced_files(table)}
+            assert store.files(table).keys() == kept
 
 
 def resync_after(hours: int) -> tuple[str, list[Event]]:
@@ -175,12 +188,87 @@ def test_evidence_is_used_before_it_expires(store: Store) -> None:
             post(3, at + 1, "did:a", key, "one"),
         ],
     )
-    write_all(store, START + 31 * HOUR, 30, [])
+    write_all(store, START + 31 * HOUR, 20 * 24 - 31, [])
     purge(store, now=START + timedelta(days=20), remove_before=soon())
-    assert store.files("resent", START, START + 61 * HOUR) == []
+    assert hours_with(store, "resent", 61) == []
     assert on_disk(store) == ["one"]
-    purge(store, now=START + timedelta(days=30), everything=True, remove_before=soon())
+    purge(store, now=START + timedelta(days=20), everything=True, remove_before=soon())
     assert on_disk(store) == ["one"]
+
+
+def test_evidence_is_kept_while_an_hour_still_waits_for_it(store: Store) -> None:
+    kept, gone, at = tid(T), tid(T + 1), T + 30 * H
+    events = [
+        post(1, T, "did:a", kept, "one"),
+        post(2, T + 1, "did:a", gone, "deleted unseen"),
+        Event(3, at, "did:a", "sync"),
+        post(4, at + 1, "did:a", kept, "one"),
+    ]
+    write_all(store, START, 20 * 24, events)
+    now, ticks = START + timedelta(days=20), iter(range(0, 10**9, 1000))
+    # Out of time after the first hours. The ones after them still need what was sent again 19 days ago.
+    first = purge(store, now=now, budget=timedelta(seconds=1), clock=lambda: next(ticks))
+    assert first.hours_left > 0
+    assert len(hours_with(store, "resent", 61)) == 1
+    purge(store, now=now, remove_before=soon())
+    assert hours_with(store, "resent", 61) == []
+    assert on_disk(store) == ["one"]
+
+
+def test_a_long_backlog_is_worked_off_in_steps(store: Store) -> None:
+    early, late = tid(T), tid(T + 1)
+    events = [
+        post(1, T, "did:a", early, "deleted after three days"),
+        post(2, T + 1, "did:a", late, "deleted after four weeks"),
+        delete(3, T + 72 * H, "did:a", early),
+        delete(4, T + 28 * 24 * H, "did:a", late),
+    ]
+    write_all(store, START, 30 * 24, events)
+    now, runs = START + timedelta(days=30), 0
+    while any(entry.purged_at is None for entry in store.ledger().values()):
+        through = {entry.purged_through for entry in store.ledger().values()}
+        purge(store, now=now, remove_before=soon())
+        assert through != {entry.purged_through for entry in store.ledger().values()}, "no progress"
+        runs += 1
+        if runs == 1:
+            assert on_disk(store) == ["deleted after four weeks"]
+    assert (runs, on_disk(store)) == (3, [])
+
+
+def test_evidence_is_read_once_however_many_hours_are_due(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hours = 48
+    events = [post(n + 1, T + n * H, "did:a", tid(T + n * H), "text") for n in range(hours)]
+    events += [delete(100 + n, T + (hours - 1) * H + n, "did:a", tid(T + n * H)) for n in range(1, hours, 2)]
+    write_all(store, START, hours, events)
+    opened: list[str] = []
+    real = Snapshot.rows
+
+    def counted(self: Snapshot, start: datetime, end: datetime) -> Any:
+        opened.extend(self.name for hour, files in self.files.items() if start <= hour < end for _ in files)
+        return real(self, start, end)
+
+    monkeypatch.setattr(Snapshot, "rows", counted)
+    report = purge(store, now=START + hours * HOUR)
+    assert report.hours == hours
+    assert opened.count("deletes") == 1, "one file with deletes, opened once"
+    assert opened.count("posts") <= 3 * hours
+
+
+def test_an_hour_from_the_archive_needs_only_later_deletes_but_every_takedown(store: Store) -> None:
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    first = now - timedelta(days=40)
+    base, keys = to_us(first), [tid(to_us(first) + n) for n in range(4)]
+    events = [post(n + 1, base + n, f"did:{n}", key, f"text {n}") for n, key in enumerate(keys)]
+    # The archive never holds a record together with a delete this old. If it did, the row would show here.
+    events += [delete(5, base + H, "did:0", keys[0]), account(6, base + H + 1, "did:1", "takendown")]
+    events += [delete(7, to_us(now) - 5 * H, "did:2", keys[2])]
+    write_all(store, first, 40 * 24, events)
+    store.update_ledger(lambda ledger: {h: replace(e, source="archive") for h, e in ledger.items()})
+    purge(store, now=now, remove_before=soon())
+    assert on_disk(store) == ["text 0", "text 3"]
+    assert store.ledger()[first].purged_through == now
 
 
 def test_purging_twice_changes_nothing(store: Store) -> None:
@@ -218,12 +306,13 @@ def test_data_past_retention_is_removed_from_storage(store: Store) -> None:
     write_all(
         store, START, 2, [post(1, T, "did:a", tid(T), "one"), old, post(3, T + H, "did:a", tid(T + H), "two")]
     )
+    write_all(store, START + 2 * HOUR, 15 * 24 - 2, [])
     purge(store, now=START + timedelta(days=15), remove_before=soon())
-    assert store.files("resent", START, START + 2 * HOUR) == []
+    assert hours_with(store, "resent", 2) == []
     assert on_disk(store) == ["one", "two"]
     purge(store, now=START + RETENTION + HOUR, remove_before=soon())
     assert on_disk(store) == ["two"]
-    assert list(store.ledger()) == [START + HOUR]
+    assert min(store.ledger()) == START + HOUR
 
 
 def test_a_purge_that_runs_out_of_time_is_continued_by_the_next(store: Store) -> None:
@@ -247,21 +336,20 @@ def test_a_purge_that_runs_out_of_time_is_continued_by_the_next(store: Store) ->
 def test_new_files_are_left_alone(store: Store) -> None:
     write(store, START, [post(1, T, "did:a", tid(T), "one")])
     write(store, START, [post(1, T, "did:a", tid(T), "one")])
-    count = len(list(list_files(store.table("posts").location())))
-    assert remove_unreferenced(store.table("posts"), older_than=datetime.now(UTC) - HOUR) == (0, 0)
-    assert len(list(list_files(store.table("posts").location()))) == count
+    count = len(paths(store, "posts"))
+    assert remove_unreferenced(store, store.table("posts"), older_than=datetime.now(UTC) - HOUR) == (0, 0)
+    assert len(paths(store, "posts")) == count
 
 
 def test_a_missing_file_stops_all_removal(store: Store) -> None:
     write(store, START, [post(1, T, "did:a", tid(T), "one")])
     write(store, START, [post(1, T, "did:a", tid(T), "one")])
-    table = store.table("posts")
-    path = Path(open_location(store.files("posts", START, START + HOUR)[0])[1])
-    path.rename(path.with_suffix(".lost"))
-    before = sorted(info.path for info in list_files(table.location()))
+    ((used,),) = store.snapshot("posts", START, START + HOUR).files.values()
+    Path(used).rename(Path(used).with_suffix(".lost"))
+    before = paths(store, "posts")
     with pytest.raises(StorageDamaged):
-        remove_unreferenced(table, older_than=soon())
-    assert set(before) <= {info.path for info in list_files(table.location())}
+        remove_unreferenced(store, store.table("posts"), older_than=soon())
+    assert set(before) <= set(paths(store, "posts"))
 
 
 def test_every_table_of_records_is_purged() -> None:
@@ -290,14 +378,14 @@ def test_the_collector_can_store_hours_while_a_purge_runs(
     real = store.replace_hours
     stored: list[int] = []
 
-    def interrupted(name: str, rows: Iterable[tuple[datetime, pa.Table]]) -> None:
+    def interrupted(name: str, hours: list[datetime], rows: Iterable[tuple[datetime, pa.Table]]) -> None:
         def then_another_hour() -> Iterator[tuple[datetime, pa.Table]]:
             yield from rows
             hour = 3 + len(stored)
             write(collector, START + hour * HOUR, activity(hour))
             stored.append(hour)
 
-        real(name, then_another_hour())
+        real(name, hours, then_another_hour())
 
     monkeypatch.setattr(store, "replace_hours", interrupted)
     with Store.local(tmp_path / "data") as collector:
@@ -316,8 +404,10 @@ def test_an_hour_collected_again_during_its_purge_is_purged_next_time(
     write_all(store, START, 2, [deleted, delete(2, T + H, "did:a", tid(T))])
     real = store.replace_hours
 
-    def then_collected_again(name: str, rows: Iterable[tuple[datetime, pa.Table]]) -> None:
-        real(name, rows)
+    def then_collected_again(
+        name: str, hours: list[datetime], rows: Iterable[tuple[datetime, pa.Table]]
+    ) -> None:
+        real(name, hours, rows)
         if name == list(RECORDS)[-1]:
             with Store.local(tmp_path / "data") as collector:
                 write(collector, START, [deleted])
@@ -339,10 +429,10 @@ def test_an_hour_collected_again_counts_as_not_purged_even_if_the_write_is_cut_s
     assert on_disk(store) == []
     real = store.replace_hours
 
-    def cut_short(name: str, rows: Iterable[tuple[datetime, pa.Table]]) -> None:
+    def cut_short(name: str, hours: list[datetime], rows: Iterable[tuple[datetime, pa.Table]]) -> None:
         if name != "posts":
             raise OSError("no space left on device")
-        real(name, rows)
+        real(name, hours, rows)
 
     monkeypatch.setattr(store, "replace_hours", cut_short)
     with pytest.raises(OSError, match="no space"):

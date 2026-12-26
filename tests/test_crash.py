@@ -8,13 +8,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import pyarrow.fs as pafs
 import pytest
 
 from live_ranking.events import Event, to_us
 from live_ranking.storage.purge import purge
 from live_ranking.storage.schema import SCHEMAS
-from live_ranking.storage.store import HOUR, Store, list_files
+from live_ranking.storage.store import HOUR, Store
 from tests.helpers import START, delete, post, reaction, tid, write, write_all
 
 T = to_us(START)
@@ -55,21 +54,7 @@ def write_and_die(root: str, method: str, calls: int) -> None:
 
 def purge_and_die(root: str, method: str, calls: int) -> None:
     with Store.local(Path(root)) as store:
-        if method == "delete_file":
-            real = pafs.LocalFileSystem
-
-            class Dying(real):  # type: ignore[misc, valid-type]
-                left = calls
-
-                def delete_file(self, path: str) -> None:
-                    if Dying.left == 0:
-                        os.kill(os.getpid(), signal.SIGKILL)
-                    Dying.left -= 1
-                    super().delete_file(path)
-
-            pafs.LocalFileSystem = Dying
-        else:
-            die_after(Store, method, calls)
+        die_after(Path if method == "unlink" else Store, method, calls)
         purge(store, now=START + 2 * HOUR, remove_before=datetime.now(UTC) + timedelta(minutes=1))
 
 
@@ -118,9 +103,9 @@ PURGE_STEPS = [
     ("replace_hours", 1),
     ("mark_purged", 0),
     ("tables", 0),
-    ("delete_file", 0),
-    ("delete_file", 1),
-    ("delete_file", 9),
+    ("unlink", 0),
+    ("unlink", 1),
+    ("unlink", 9),
 ]
 
 
@@ -136,11 +121,7 @@ def test_a_purge_killed_at_any_step_is_finished_by_the_next(
     with Store.local(root) as store:
         purge(store, now=START + 2 * HOUR, remove_before=datetime.now(UTC) + timedelta(minutes=1))
         assert content(store) == expected["purged"]
-        posts = [
-            info.path
-            for info in list_files(store.table("posts").location())
-            if info.path.endswith(".parquet")
-        ]
+        posts = [key for key in store.files(store.table("posts")) if key.endswith(".parquet")]
         assert len(posts) == 1
         assert all(entry.purged_through == START + 2 * HOUR for entry in store.ledger().values())
 

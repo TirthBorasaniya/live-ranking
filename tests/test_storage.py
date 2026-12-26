@@ -1,8 +1,11 @@
 import stat
-from datetime import UTC, datetime
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pyarrow as pa
 import pytest
+from pyiceberg.exceptions import CommitFailedException, ValidationException
 from pyiceberg.schema import Schema
 
 from live_ranking.events import to_us
@@ -36,10 +39,10 @@ def test_writing_an_hour_again_replaces_it(store: Store) -> None:
     write(store, START, events)
     write(store, START, events)
     assert texts(store) == ["one", "two"]
-    assert len(store.files("posts", START, START + HOUR)) == 1
+    assert [len(files) for files in store.snapshot("posts", START, START + HOUR).files.values()] == [1]
     write(store, START, events[:1])
     assert texts(store) == ["one"]
-    assert store.files("deletes", START, START + HOUR) == []
+    assert store.snapshot("deletes", START, START + HOUR).files == {}
     assert (store.ledger()[START].posts, store.ledger()[START].deletes) == (1, 0)
 
 
@@ -85,13 +88,47 @@ def test_a_ledger_update_that_loses_a_race_starts_again(store: Store, tmp_path: 
     assert list(store.ledger()) == [START, START + HOUR, START + 2 * HOUR]
 
 
+def test_two_jobs_storing_the_same_new_hour_do_not_store_it_twice(store: Store, tmp_path: Path) -> None:
+    rows = HourRows(START)
+    rows.add(post(1, T, "did:a", tid(T), "one"))
+    table = rows.finish()["posts"]
+    write(store, START - HOUR, [post(1, T - 3_600_000_000, "did:a", tid(T - 3_600_000_000), "earlier")])
+
+    def while_another_job_stores_it() -> Iterator[tuple[datetime, pa.Table]]:
+        with Store.local(tmp_path / "data") as other:
+            other.replace_hours("posts", [START], [(START, table)])
+        yield START, table
+
+    with pytest.raises((CommitFailedException, ValidationException)):
+        store.replace_hours("posts", [START], while_another_job_stores_it())
+    assert sorted(texts(store)) == ["earlier", "one"]
+    store.replace_hours("posts", [START], [(START, table)])
+    assert sorted(texts(store)) == ["earlier", "one"]
+
+
+def test_the_list_of_old_versions_stays_short(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("live_ranking.storage.store.KEEP_VERSIONS", timedelta(0))
+    monkeypatch.setattr("live_ranking.storage.store.MAX_OLD_VERSIONS", 3)
+    for n in range(12):
+        write(store, START + n * HOUR, [post(1, T + n * 3_600_000_000, "did:a", tid(T), f"text {n}")])
+        assert all(len(table.metadata.snapshots) <= 5 for table in store.tables())
+    assert len(texts(store)) == 12
+
+
+def test_versions_that_a_running_job_may_read_are_kept(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("live_ranking.storage.store.MAX_OLD_VERSIONS", 1)
+    for n in range(4):
+        write(store, START, [post(1, T, "did:a", tid(T), f"text {n}")])
+    assert len(store.table("posts").metadata.snapshots) == 4
+
+
 def test_marking_an_hour_purged_skips_one_collected_again_meanwhile(store: Store) -> None:
     write(store, START, [post(1, T, "did:a", tid(T), "one")])
     before = store.ledger()
     write(store, START, [post(1, T, "did:a", tid(T), "one")])
-    store.mark_purged({START: START + HOUR}, START + HOUR, judged=before)
+    store.mark_purged([START], START + HOUR, START + HOUR, judged=before)
     assert store.ledger()[START].purged_at is None
-    store.mark_purged({START: START + HOUR}, START + HOUR, judged=store.ledger())
+    store.mark_purged([START], START + HOUR, START + HOUR, judged=store.ledger())
     assert store.ledger()[START].purged_through == START + HOUR
 
 
@@ -102,6 +139,31 @@ def test_nothing_is_written_beyond_the_size_limit(tmp_path: Path) -> None:
         with pytest.raises(StorageFull):
             write(small, START + HOUR, [delete(1, T + 3_600_000_000, "did:a", "k")])
         assert list(small.ledger()) == [START]
+
+
+def test_the_size_limit_counts_what_was_written_since_the_files_were_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def hour(store: Store, number: int) -> None:
+        at = T + number * 3_600_000_000
+        write(store, START + number * HOUR, [post(1, at, "did:a", tid(at), "one")])
+
+    with Store.local(tmp_path / "data") as first:
+        hour(first, 0)
+        stored = first.stored_bytes()
+    listed: list[int] = []
+    real = Store.stored_bytes
+
+    def counted(self: Store) -> int:
+        listed.append(1)
+        return real(self)
+
+    monkeypatch.setattr(Store, "stored_bytes", counted)
+    with Store.local(tmp_path / "data", max_bytes=stored + 1) as second:
+        hour(second, 1)
+        with pytest.raises(StorageFull):
+            hour(second, 2)
+    assert len(listed) == 1, "listing all files is slow on S3"
 
 
 def test_storage_is_private(tmp_path: Path) -> None:
@@ -133,7 +195,7 @@ def test_a_table_from_an_older_version_gets_the_new_columns_and_settings(
         older.delitem(PROPERTIES, "write.metadata.metrics.column.seen_hour")
         rows = HourRows(START)
         rows.add(events[0])
-        store.replace_hours("posts", [(START, rows.finish()["posts"].select(old_arrow.names))])
+        store.replace_hours("posts", [START], [(START, rows.finish()["posts"].select(old_arrow.names))])
         assert "sent_again_at" not in store.table("posts").schema().column_names
     with Store.local(tmp_path / "data") as store:
         later = T + 3_600_000_000

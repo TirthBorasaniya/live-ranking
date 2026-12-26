@@ -105,6 +105,8 @@ BY_HOUR: Final = PartitionSpec(
 
 PROPERTIES: Final = {
     "write.parquet.compression-codec": "zstd",
+    # Readers decode whole row groups. The default of a million rows would be an hour of likes in one piece.
+    "write.parquet.row-group-limit": "100000",
     # Column bounds would copy the start of each text and account id into metadata files.
     "write.metadata.metrics.default": "counts",
     "write.metadata.metrics.column.seen_at": "full",
