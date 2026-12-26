@@ -190,21 +190,35 @@ def _read(path: Path, columns: dict[str, pa.DataType]) -> pacsv.CSVStreamingRead
 
 
 def open_training(folder: Path) -> duckdb.DuckDBPyConnection:
-    """Return a connection with the view ``ads``: the ads of each campaign's training days.
-
-    The days after them are for the final test. No code reads those yet.
-    """
+    """Return a connection with the view ``ads``: the ads of each campaign's training days."""
     if not (folder / "training").is_dir():
         raise DataProblem(f'{folder} holds no ads. Run "ad-bidding load" first')
     con = duckdb.connect()
+    con.execute(f"CREATE VIEW ads AS {_days(folder, 'training')}")
+    return con
+
+
+def open_test(folder: Path) -> duckdb.DuckDBPyConnection:
+    """Return the same connection with a second view, ``offered``: the ads of each campaign's test days.
+
+    Only ``final.run`` may call this. The test days are read once, for the final test.
+    """
+    con = open_training(folder)
+    con.execute(f"CREATE VIEW offered AS {_days(folder, 'test')}")
+    every = con.execute(f"SELECT count(*) FROM read_parquet('{folder}/test/*.parquet')").fetchall()[0][0]
+    if outside := every - con.execute("SELECT count(*) FROM offered").fetchall()[0][0]:
+        raise DataProblem(f"{outside} ads of the test files are from other days than campaigns.json says")
+    return con
+
+
+def _days(folder: Path, part: str) -> str:
+    """Return the query for the ads of a part, with local days and hours, on the days that belong to it."""
     days = ", ".join(
-        f"('{campaign}', {facts['season']}, DATE '{facts['training'][0]}', DATE '{facts['training'][1]}')"
+        f"('{campaign}', {facts['season']}, DATE '{facts[part][0]}', DATE '{facts[part][1]}')"
         for campaign, facts in CAMPAIGNS.items()
     )
     local = f"make_timestamp(a.time_us + {AHEAD_US})"
-    con.execute(f"""CREATE VIEW ads AS
-        SELECT a.*, d.season, a.clicks > 0 AS clicked, {local}::DATE AS day, hour({local}) AS hour
-        FROM read_parquet('{folder}/training/*.parquet') a
+    return f"""SELECT a.*, d.season, a.clicks > 0 AS clicked, {local}::DATE AS day, hour({local}) AS hour
+        FROM read_parquet('{folder}/{part}/*.parquet') a
         JOIN (VALUES {days}) AS d (campaign, season, first_day, last_day) USING (campaign)
-        WHERE {local}::DATE BETWEEN d.first_day AND d.last_day""")
-    return con
+        WHERE {local}::DATE BETWEEN d.first_day AND d.last_day"""

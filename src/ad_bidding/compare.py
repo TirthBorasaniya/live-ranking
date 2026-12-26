@@ -114,11 +114,11 @@ def run(folder: Path) -> dict[str, Any]:
     model, steps = choose(names, ads.by_people(*(ads.loss(name, rule) for name in names)))
     return {
         "settings": tried,
-        "comparison": _compare(ads, names, rule),
+        "comparison": report_models(ads, names, rule),
         "steps": steps,
         "choice": model,
         "level_rules": rules,
-        "level": _level(ads, model, rule),
+        "level": report_level(ads, model, rule),
     }
 
 
@@ -126,8 +126,8 @@ def _choose_settings(con: duckdb.DuckDBPyConnection) -> tuple[dict[str, Any], di
     rows = clicks.learning_rows(con, SETTINGS_DAYS.first)
     chosen, tried = {}, {}
     for kind in KINDS:
-        models = _learn(rows, {str(number): (kind, each) for number, each in enumerate(kind.settings)})
-        ads = Ads(_predict(con, SETTINGS_DAYS, models))
+        models = learn(rows, {str(number): (kind, each) for number, each in enumerate(kind.settings)})
+        ads = Ads(predict(con, SETTINGS_DAYS, models))
         loss = [float(ads.loss(name).sum() / ads.happened.sum()) for name in models]
         best = int(np.argmin(loss))
         chosen[kind.name] = kind.settings[best]
@@ -141,29 +141,32 @@ def _choose_settings(con: duckdb.DuckDBPyConnection) -> tuple[dict[str, Any], di
 def _measure(con: duckdb.DuckDBPyConnection, period: Period, settings: Mapping[str, Any]) -> pa.Table:
     """Let every kind of model learn what was known before a period, and predict its ads."""
     rows = clicks.learning_rows(con, period.first)
-    ads = _predict(con, period, _learn(rows, {kind.name: (kind, settings[kind.name]) for kind in KINDS}))
-    return ads.append_column("period", pa.array([period.name] * ads.num_rows))
+    return predict(con, period, learn(rows, {kind.name: (kind, settings[kind.name]) for kind in KINDS}))
 
 
-def _learn(rows: tuple[pa.Table, Floats, Floats], wanted: Mapping[str, tuple[Kind, Any]]) -> dict[str, Model]:
+def learn(rows: tuple[pa.Table, Floats, Floats], wanted: Mapping[str, tuple[Kind, Any]]) -> dict[str, Model]:
+    """Let several models learn from the same rows."""
     with ThreadPoolExecutor(3) as pool:
         models = pool.map(lambda each: each[0].learn(*rows, each[1]), wanted.values())
         return dict(zip(wanted, models, strict=True))
 
 
-def _predict(con: duckdb.DuckDBPyConnection, period: Period, models: Mapping[str, Model]) -> pa.Table:
-    """Return the ads of a period with a column of log-odds from every model."""
+def predict(
+    con: duckdb.DuckDBPyConnection, period: Period, models: Mapping[str, Model], offered: str = "ads"
+) -> pa.Table:
+    """Return the ads of a period with its name and a column of log-odds from every model."""
     parts = []
     needed = ["happened", "in_time", "time_us", "day", "hour", "price", "people", "campaign", "exchange"]
     with ThreadPoolExecutor(3) as pool:
-        for rows in clicks.measured_rows(con, period):
+        for rows in clicks.measured_rows(con, period, offered):
             table = pa.table(rows)
             predicted = {name: pool.submit(model.predict, table) for name, model in models.items()}
             part = table.select(needed)
             for name, log_odds in predicted.items():
                 part = part.append_column(name, pa.array(log_odds.result()))
             parts.append(part)
-    return pa.concat_tables(parts)
+    ads = pa.concat_tables(parts)
+    return ads.append_column("period", pa.array([period.name] * ads.num_rows))
 
 
 class Ads:
@@ -227,7 +230,7 @@ def _choose_rule(ads: Ads, model: str) -> tuple[Rule, list[dict[str, Any]]]:
     ]
 
 
-def _compare(ads: Ads, names: Sequence[str], rule: Rule) -> dict[str, Any]:
+def report_models(ads: Ads, names: Sequence[str], rule: Rule) -> dict[str, Any]:
     """Compare all models with the same moving level, for all measured days and for each season."""
     periods, period = ads.coded("period")
     days = {"all": np.ones(len(period), bool)} | {
@@ -251,7 +254,7 @@ def _compare(ads: Ads, names: Sequence[str], rule: Rule) -> dict[str, Any]:
     return found
 
 
-def _level(ads: Ads, model: str, rule: Rule) -> dict[str, Any]:
+def report_level(ads: Ads, model: str, rule: Rule) -> dict[str, Any]:
     """Compare predicted with actual clicks, for the level that was learned and for the one that moves."""
     log_odds = {"learned": ads.log_odds(model), "moving": ads.log_odds(model, rule)}
     chance = {name: 1 / (1 + np.exp(-each)) for name, each in log_odds.items()}

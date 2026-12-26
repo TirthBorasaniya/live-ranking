@@ -115,12 +115,12 @@ def best_fixed_bid(
 
     A day has the prices of its ads, their clicks and their weights, in the order of time.
     """
-    clicks = []
-    for bid in bids:
-        found = 0.0
-        for price, happened, weight in days:
-            won = np.flatnonzero(price < bid)
-            in_budget = won[np.cumsum((weight * price)[won]) <= budget]
-            found += float((weight * happened)[in_budget].sum())
-        clicks.append(found)
+    clicks = [sum(clicks_of_fixed_bid(*day, budget, bid) for day in days) for bid in bids]
     return bids[int(np.argmax(clicks))]
+
+
+def clicks_of_fixed_bid(price: Floats, happened: Floats, weight: Floats, budget: float, bid: float) -> float:
+    """Return how many clicks a fixed bid buys until the budget is spent, among ads in the order of time."""
+    won = np.flatnonzero(price < bid)
+    in_budget = won[np.cumsum((weight * price)[won]) <= budget]
+    return float((weight * happened)[in_budget].sum())

@@ -10,7 +10,7 @@ The click model is fixed. Bids go through the same steps on the same days as the
 3. Choice. The simplest strategy stays unless a more complex one buys more clicks beyond chance.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
@@ -26,7 +26,7 @@ from numpy.typing import NDArray
 from ad_bidding import clicks, protocol
 from ad_bidding.bids import Pace, PriceEvidence, Strategy, best_fixed_bid, spending_factor
 from ad_bidding.clicks import Period
-from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, choose, with_interval
+from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, Model, choose, predict, with_interval
 from ad_bidding.dataset import AHEAD_US, CAMPAIGNS, open_training
 from ad_bidding.replay import DAY_US, Bought, Day, replay
 from live_ranking.learning import logistic
@@ -77,35 +77,41 @@ class Past:
 
 @dataclass(frozen=True, slots=True)
 class Campaign:
-    """What one campaign was offered in a period, day by day, and before it."""
+    """What one campaign was offered in a period, day by day, and before it.
+
+    ``volume`` says how many requests are expected on a day, compared with a usual day of the past.
+    """
 
     name: str
     period: str
     past: Past
     days: tuple[Day, ...]
     people: tuple[NDArray[np.int64], ...]
+    volume: float = 1.0
 
     @property
     def clicks(self) -> float:
         """How many of the offered ads were clicked."""
         return sum(float(day.happened.sum()) for day in self.days)
 
+    def money(self, budget: str) -> float:
+        """Return the budget of a day."""
+        return BUDGETS[budget] * self.past.cost * self.volume
+
 
 @dataclass(frozen=True, slots=True)
 class Result:
-    """What a strategy bought for one campaign. ``clicks`` is counted for each group of viewers.
+    """What a strategy bought for one campaign.
 
-    ``gap`` is the average distance between the share of the budget that was spent and the share of the day's
-    requests that had come, added over the days.
+    ``sums`` has a row for each group of viewers: their clicks, what their ads cost, and the clicks that the
+    strategy expected. ``gap`` is the average distance between the share of the budget that was spent and the
+    share of the day's requests that had come, added over the days.
     """
 
     campaign: Campaign
     budget: str
     strategy: str
-    money: float
-    clicks: Floats
-    spent: float
-    expected: float
+    sums: Floats
     gap: float
 
 
@@ -121,13 +127,13 @@ def report(first: Sequence[Campaign], measured: Sequence[Campaign]) -> dict[str,
     """Choose the settings on the first days, and compare the strategies on the measured ones."""
     evidence, says = _learn_evidence(first)
     pace, tried = _choose_pace(first, evidence)
-    results = [each for campaign in measured for each in _bid(campaign, pace, evidence)]
-    main = _clicks([each for each in results if each.budget == MAIN_BUDGET])
-    choice, steps = choose(STRATEGIES, main, _gained, "strategy")
+    results = [each for campaign in measured for each in bid(campaign, pace, evidence)]
+    main = clicks_by_people([each for each in results if each.budget == MAIN_BUDGET])
+    choice, steps = choose(STRATEGIES, main, gained, "strategy")
     return {
         "price": says,
         "pace": tried,
-        "comparison": {budget: _compare(results, budget) for budget in BUDGETS},
+        "comparison": {budget: report_bids(results, budget) for budget in BUDGETS},
         "steps": steps,
         "choice": choice,
         "smallest_gain_seen_by_the_test": {budget: _smallest_gains(results, budget) for budget in BUDGETS},
@@ -136,11 +142,17 @@ def report(first: Sequence[Campaign], measured: Sequence[Campaign]) -> dict[str,
 
 def learn(con: duckdb.DuckDBPyConnection, until: date) -> tuple[logistic.Logistic, dict[str, Past]]:
     """Let the click model learn from the days before ``until``, and return them by campaign."""
-    table, happened, weight = clicks.learning_rows(con, until)
-    model = logistic.fit(table, happened, weight, protocol.MODELS[protocol.CLICK_MODEL])
+    rows = clicks.learning_rows(con, until)
+    model = logistic.fit(*rows, protocol.MODELS[protocol.CLICK_MODEL])
+    return model, past_days(rows, model)
+
+
+def past_days(rows: tuple[pa.Table, Floats, Floats], model: Model) -> dict[str, Past]:
+    """Return the rows that a click model learned from by campaign, as its strategies see them."""
+    table, happened, weight = rows
     day, chance = _local_day(table["time_us"].to_numpy()), _chance(model.predict(table))
     price, campaign = table["price"].to_numpy().astype(np.float64), table["campaign"].to_numpy()
-    return model, {
+    return {
         str(name): Past(day[rows], price[rows], chance[rows], happened[rows], weight[rows])
         for name in np.unique(campaign.astype(str))
         for rows in [campaign == name]
@@ -150,21 +162,28 @@ def learn(con: duckdb.DuckDBPyConnection, until: date) -> tuple[logistic.Logisti
 def campaigns(con: duckdb.DuckDBPyConnection, period: Period) -> list[Campaign]:
     """Return what each campaign was offered in a period, with predictions learned on the days before."""
     model, past = learn(con, period.first)
-    needed = ["campaign", "time_us", "price", "happened", "in_time", "people"]
-    parts = [pa.table(rows) for rows in clicks.measured_rows(con, period)]
-    offered = pa.concat_tables(
-        part.select(needed).append_column("log_odds", pa.array(model.predict(part))) for part in parts
-    ).sort_by([("time_us", "ascending")])
-    return [
-        Campaign(
-            name, period.name, past[name], *_by_day(offered.filter(offered["campaign"].to_numpy() == name))
-        )
-        for name in period.campaigns
-    ]
+    return offered_days(period, past, predict(con, period, {"model": model}), "model")
 
 
-def _by_day(ads: pa.Table) -> tuple[tuple[Day, ...], tuple[NDArray[np.int64], ...]]:
-    columns = {name: ads[name].to_numpy() for name in ads.column_names if name != "campaign"}
+def offered_days(
+    period: Period, past: Mapping[str, Past], ads: pa.Table, model: str, requests: Mapping[str, float] = {}
+) -> list[Campaign]:
+    """Return the campaigns of a period with their ads by day.
+
+    ``ads`` come in the order of time, and have the predictions in the column ``model``.
+    ``requests`` says how many are expected per day, for campaigns that will not get as many as usual.
+    """
+    found = []
+    for name in period.campaigns:
+        days, people = _by_day(ads.filter(ads["campaign"].to_numpy() == name), model)
+        volume = requests.get(name, past[name].requests) / past[name].requests
+        found.append(Campaign(name, period.name, past[name], days, people, volume))
+    return found
+
+
+def _by_day(ads: pa.Table, model: str) -> tuple[tuple[Day, ...], tuple[NDArray[np.int64], ...]]:
+    needed = ("time_us", "price", model, "happened", "in_time", "people")
+    columns = {name: ads[name].to_numpy() for name in needed}
     numbers, first = np.unique(_local_day(columns["time_us"]), return_index=True)
     days, people = [], []
     for number, start, end in zip(numbers, first, [*first[1:], len(ads)], strict=True):
@@ -174,7 +193,7 @@ def _by_day(ads: pa.Table) -> tuple[tuple[Day, ...], tuple[NDArray[np.int64], ..
                 int(number) * DAY_US - AHEAD_US,
                 part["time_us"],
                 part["price"].astype(np.float64),
-                part["log_odds"],
+                part[model],
                 part["happened"],
                 part["in_time"],
             )
@@ -234,13 +253,17 @@ def _choose_pace(
 
 
 def strategies(
-    past: Past, share: float, pace: tuple[float, float], evidence: PriceEvidence
+    past: Past, share: float, pace: tuple[float, float], evidence: PriceEvidence, volume: float = 1.0
 ) -> dict[str, Strategy]:
-    """Return the strategies for a budget that is this share of what the campaign usually spent per day."""
+    """Return the strategies for a budget that is this share of what the campaign usually spent per day.
+
+    The fixed bid and the first factors come from the past as it was. The pace expects ``volume`` times as
+    many requests.
+    """
     days = [past.day == day for day in np.unique(past.day)]
     by_day = [(past.price[rows], past.happened[rows], past.weight[rows]) for rows in days]
     start = spending_factor(past.chance, past.price, past.weight, share)
-    own_pace = Pace(past.requests, *pace)
+    own_pace = Pace(past.requests * volume, *pace)
     corrected = past.chance * evidence.factor(past.price)
     ways = (
         Strategy(best_fixed_bid(by_day, share * past.cost, FIXED_BIDS), fixed=True),
@@ -251,13 +274,16 @@ def strategies(
     return dict(zip(STRATEGIES, ways, strict=True))
 
 
-def _bid(campaign: Campaign, pace: tuple[float, float], evidence: PriceEvidence) -> list[Result]:
+def bid(campaign: Campaign, pace: tuple[float, float], evidence: PriceEvidence) -> list[Result]:
     """Let every strategy bid for a campaign with every budget."""
     found = []
     # So many predicted clicks speak for no change that nothing moves this level.
     still = replace(protocol.LEVEL, prior=1e12)
     for budget, share in BUDGETS.items():
-        money, ways = share * campaign.past.cost, strategies(campaign.past, share, pace, evidence)
+        money, ways = (
+            campaign.money(budget),
+            strategies(campaign.past, share, pace, evidence, campaign.volume),
+        )
         bought = {name: replay(campaign.days, money, way, protocol.LEVEL) for name, way in ways.items()}
         bought[STILL] = replay(campaign.days, money, ways["paced bid"], still)
         bought[LIMIT] = [_hindsight(day, money) for day in campaign.days]
@@ -273,24 +299,16 @@ def _hindsight(day: Day, money: float) -> Bought:
 
 
 def _count(campaign: Campaign, budget: str, strategy: str, bought: Sequence[Bought]) -> Result:
-    days = list(zip(campaign.days, campaign.people, bought, strict=True))
-    money = BUDGETS[budget] * campaign.past.cost
-    clicked = [np.bincount(people[each.ads], day.happened[each.ads], _PEOPLE) for day, people, each in days]
-    spent = [np.cumsum(day.price * each.ads) for day, _, each in days]
-    gaps = [np.abs(each / money - np.arange(1, len(each) + 1) / len(each)).mean() for each in spent]
-    return Result(
-        campaign,
-        budget,
-        strategy,
-        money * len(days),
-        np.sum(clicked, axis=0),
-        float(sum(each[-1] for each in spent)),
-        sum(float(each.expected.sum()) for each in bought),
-        float(sum(gaps)),
-    )
+    sums, gap = np.zeros((_PEOPLE, 3)), 0.0
+    for day, people, each in zip(campaign.days, campaign.people, bought, strict=True):
+        for number, amount in enumerate((day.happened, day.price, each.expected)):
+            sums[:, number] += np.bincount(people[each.ads], amount[each.ads], _PEOPLE)
+        spent = np.cumsum(day.price * each.ads) / campaign.money(budget)
+        gap += float(np.abs(spent - np.arange(1, len(spent) + 1) / len(spent)).mean())
+    return Result(campaign, budget, strategy, sums, gap)
 
 
-def _compare(results: Sequence[Result], budget: str) -> dict[str, Any]:
+def report_bids(results: Sequence[Result], budget: str) -> dict[str, Any]:
     """Report every strategy with one budget, for all measured days, for each season and by campaign."""
     own = [each for each in results if each.budget == budget]
     seasons = dict.fromkeys(each.campaign.period for each in own)
@@ -300,7 +318,7 @@ def _compare(results: Sequence[Result], budget: str) -> dict[str, Any]:
     found: dict[str, Any] = {name: _sum_up(rows) for name, rows in periods.items()}
     found["clicks_by_campaign"] = {
         each.campaign.name: {
-            other.strategy: int(other.clicks.sum()) for other in own if other.campaign is each.campaign
+            other.strategy: int(other.sums[:, 0].sum()) for other in own if other.campaign is each.campaign
         }
         for each in own
     }
@@ -308,33 +326,42 @@ def _compare(results: Sequence[Result], budget: str) -> dict[str, Any]:
 
 
 def _sum_up(results: Sequence[Result]) -> dict[str, dict[str, Any]]:
-    counted, found = _clicks(results), {}
+    counted, found = clicks_by_people(results), {}
     for name in (*STRATEGIES, STILL, LIMIT):
         rows = [each for each in results if each.strategy == name]
-        bought, spent = sum(float(each.clicks.sum()) for each in rows), sum(each.spent for each in rows)
+        sums: Floats = np.sum([each.sums for each in rows], axis=0)
         # The logs give prices for a thousand ads, in hundredths of a yuan.
-        entry: dict[str, Any] = {"clicks": int(bought), "cost_per_click": spent / 1000 / max(bought, 1)}
-        if name != LIMIT:
-            entry["spent"] = spent / sum(each.money for each in rows)
-            entry["gap"] = sum(each.gap for each in rows) / sum(len(each.campaign.days) for each in rows)
+        measures = {
+            "clicks": with_interval(sums, lambda sums: sums[:, 0]),
+            "cost_per_click": with_interval(sums, lambda sums: sums[:, 1] / 1000 / np.maximum(sums[:, 0], 1)),
+        }
         if name not in (STRATEGIES[0], LIMIT):
-            entry["expected_per_click"] = sum(each.expected for each in rows) / max(bought, 1)
+            measures["expected_per_click"] = with_interval(
+                sums, lambda sums: sums[:, 2] / np.maximum(sums[:, 0], 1)
+            )
+        entry: dict[str, Any] = {measure: each["value"] for measure, each in measures.items()}
+        entry["clicks"] = int(entry["clicks"])
+        entry["between"] = {measure: [each["low"], each["high"]] for measure, each in measures.items()}
+        if name != LIMIT:
+            days = sum(len(each.campaign.days) for each in rows)
+            money = sum(each.campaign.money(each.budget) * len(each.campaign.days) for each in rows)
+            entry |= {"spent": float(sums[:, 1].sum()) / money, "gap": sum(each.gap for each in rows) / days}
         if name in STRATEGIES[1:]:
             number = STRATEGIES.index(name)
             entry["more_than"] = {
-                STRATEGIES[simpler]: with_interval(counted, partial(_gained, simpler=simpler, other=number))
+                STRATEGIES[simpler]: with_interval(counted, partial(gained, simpler=simpler, other=number))
                 for simpler in range(number)
             }
         found[name] = entry
     return found
 
 
-def _clicks(results: Sequence[Result]) -> Floats:
+def clicks_by_people(results: Sequence[Result]) -> Floats:
     """Return the clicks of each group of viewers, with one column for each strategy."""
     counted: Floats = np.zeros((_PEOPLE, len(STRATEGIES)))
     for each in results:
         if each.strategy in STRATEGIES:
-            counted[:, STRATEGIES.index(each.strategy)] += each.clicks
+            counted[:, STRATEGIES.index(each.strategy)] += each.sums[:, 0]
     return counted
 
 
@@ -349,7 +376,7 @@ def _smallest_gains(results: Sequence[Result], budget: str) -> dict[str, float]:
         rows = [each for each in results if (each.budget, each.campaign.period) == (budget, period)]
         measured = {each.campaign.name: each.campaign.clicks for each in rows}
         coming = sum(CAMPAIGNS[name]["published"]["test"]["clicks"] for name in measured)
-        more, counted = coming / sum(measured.values()), _clicks(rows)
+        more, counted = coming / sum(measured.values()), clicks_by_people(rows)
         spread += more * ((counted[:, :, None] - counted[:, None, :]) ** 2).sum(axis=0)
         bought += more * counted.sum(axis=0)
     return {
@@ -361,11 +388,11 @@ def _smallest_gains(results: Sequence[Result], budget: str) -> dict[str, float]:
     }
 
 
-def _gained(sums: Floats, simpler: int, other: int) -> Floats:
+def gained(sums: Floats, simpler: int, other: int) -> Floats:
     """How many more clicks a strategy buys than a simpler one, as a share. No click counts like one."""
     simple = np.maximum(sums[:, simpler], 1)
-    gained: Floats = (sums[:, other] - simple) / simple
-    return gained
+    more: Floats = (sums[:, other] - simple) / simple
+    return more
 
 
 def _chance(log_odds: Floats) -> Floats:

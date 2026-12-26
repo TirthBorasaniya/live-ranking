@@ -36,6 +36,47 @@ def write_log(path: Path, rows: Iterable[dict[str, Any]], extra: Iterable[str] =
     path.write_bytes(bz2.compress("".join(line + "\n" for line in lines).encode()))
 
 
+TEST_FILES = (
+    "testing2nd/leaderboard.test.data.20130613_15.txt.bz2",
+    "testing3rd/leaderboard.test.data.20131021_28.txt.bz2",
+)
+
+
+def store_test_days(folder: Path) -> int:
+    """Add test files, with half as many ads per day as ``store_training_days`` has. Return their clicks.
+
+    Their viewers have a browser that no training day knows.
+    """
+    clicks = 0
+    for season, name in enumerate(TEST_FILES, 2):
+        rows = []
+        for campaign, facts in dataset.CAMPAIGNS.items():
+            first, last = (date.fromisoformat(day) for day in facts["test"])
+            for day in range(first.toordinal(), last.toordinal() + 1 if facts["season"] == season else 0):
+                text = date.fromordinal(day).strftime("%Y%m%d")
+                for n in range(60):
+                    good = random.random() < 0.5
+                    clicked = random.random() < (0.4 if good else 0.05)
+                    clicks += clicked
+                    rows.append(
+                        ad(
+                            f"{campaign}-{text}-{n}",
+                            f"{text}{n * 2 // 5:02}{24 * (n % 5) // 2:02}00000",
+                            f"viewer-{random.randrange(5000)}",
+                            campaign=campaign,
+                            site="good" if good else "bad",
+                            slot=f"slot-{text}",
+                            price=random.randrange(10, 200),
+                            user_agent="Mozilla/5.0 (Windows NT 6.1) Gecko/20100101 Firefox/21.0",
+                            clicks=int(clicked),
+                            conversions=0,
+                        )
+                    )
+        write_log(folder / name, rows, extra=("clicks", "conversions"))
+    dataset.store(folder, folder / "ads", TEST_FILES)
+    return clicks
+
+
 def store_training_days(folder: Path) -> Path:
     """Every campaign on its training days. One of two sites is much better. Every day has its own slot."""
     random.seed(3)

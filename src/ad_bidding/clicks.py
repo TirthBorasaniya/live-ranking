@@ -89,14 +89,17 @@ class Period:
         return f"campaign IN ({names}) AND day BETWEEN DATE '{self.first}' AND DATE '{self.last}'"
 
 
-def prepare(con: duckdb.DuckDBPyConnection, periods: Sequence[Period]) -> None:
-    """Work out the facts of every ad, and how all sites and slots did before each moment that is needed."""
-    name_agents(con)
+def prepare(con: duckdb.DuckDBPyConnection, periods: Sequence[Period], offered: str = "ads") -> None:
+    """Work out the facts of every ad, and how all sites and slots did before each moment that is needed.
+
+    ``offered`` holds the ads of the periods, if they are not among the ads that a model may learn from.
+    """
+    name_agents(con, offered)
     events.prepare(con)
     asked = " UNION ".join(
         [
             "SELECT day AS asked, site, slot FROM ads",
-            *(f"SELECT DATE '{each.first}', site, slot FROM ads WHERE {each.rows}" for each in periods),
+            *(f"SELECT DATE '{each.first}', site, slot FROM {offered} WHERE {each.rows}" for each in periods),
         ]
     )
     con.execute(f"""CREATE OR REPLACE TABLE requests AS
@@ -109,11 +112,12 @@ def prepare(con: duckdb.DuckDBPyConnection, periods: Sequence[Period]) -> None:
     con.execute("DROP TABLE counted")
 
 
-def name_agents(con: duckdb.DuckDBPyConnection) -> None:
+def name_agents(con: duckdb.DuckDBPyConnection, offered: str = "ads") -> None:
     """Create ``agents``, with the system and the browser of every user agent. ``service`` does it live."""
     con.execute(f"""CREATE OR REPLACE TEMP TABLE agents AS
         SELECT user_agent, {_named(SYSTEMS)} AS system, {_named(BROWSERS)} AS browser
-        FROM (SELECT DISTINCT user_agent FROM ads WHERE user_agent IS NOT NULL)""").fetchall()
+        FROM (SELECT user_agent FROM ads UNION SELECT user_agent FROM {offered})
+        WHERE user_agent IS NOT NULL""").fetchall()
 
 
 def learning_rows(con: duckdb.DuckDBPyConnection, until: date) -> tuple[pa.Table, Floats, Floats]:
@@ -132,17 +136,18 @@ def learning_rows(con: duckdb.DuckDBPyConnection, until: date) -> tuple[pa.Table
     return table, table["happened"].to_numpy(), table["weight"].to_numpy()
 
 
-def measured_rows(con: duckdb.DuckDBPyConnection, period: Period) -> Iterator[pa.Table]:
-    """Return all ads of a period in portions, with what a report needs besides the facts.
+def measured_rows(con: duckdb.DuckDBPyConnection, period: Period, offered: str = "ads") -> Iterator[pa.Table]:
+    """Return all ads of a period in portions and in their order, with what a report needs besides the facts.
 
-    ``in_time`` says whether the click was known when the outcome of the ad is counted, two hours later.
+    ``in_time`` says whether the click was known when the outcome of the ad is counted, two hours later. The
+    test files do not name the time of a click. There, all of them count as in time.
     """
-    in_time = f"clicked AND {events.CLICK_KNOWN_US} <= time_us + {OUTCOME_AFTER_US}"
+    in_time = f"clicked AND coalesce({events.CLICK_KNOWN_US}, time_us) <= time_us + {OUTCOME_AFTER_US}"
     yield from con.sql(f"""
         SELECT {_COLUMNS}, clicked::DOUBLE AS happened, ({in_time})::DOUBLE AS in_time,
             time_us, day, hour, price, (hash(viewer) % 1000)::BIGINT AS people
-        FROM (SELECT *, DATE '{period.first}' AS until FROM ads WHERE {period.rows}) {_JOINED}
-        """).to_arrow_reader(ROWS_AT_ONCE)
+        FROM (SELECT *, DATE '{period.first}' AS until FROM {offered} WHERE {period.rows}) {_JOINED}
+        ORDER BY time_us, bid_id""").to_arrow_reader(ROWS_AT_ONCE)
 
 
 _COLUMNS: Final = ", ".join(

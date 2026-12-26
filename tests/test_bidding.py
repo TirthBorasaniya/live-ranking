@@ -96,7 +96,7 @@ def test_the_simplest_strategy_stays_unless_another_buys_more_clicks(informed: b
 
 def test_the_moving_level_corrects_the_expected_clicks() -> None:
     """Twice as many clicks happen as the model predicts, and it takes some hours to notice."""
-    results = bidding._bid(campaign("1458", "June", 10, 3, error=2), (2.0, 4.0), PriceEvidence(0.0, 1.0))
+    results = bidding.bid(campaign("1458", "June", 10, 3, error=2), (2.0, 4.0), PriceEvidence(0.0, 1.0))
     found = bidding._sum_up([each for each in results if each.budget == "1/2"])
     assert found[STILL]["expected_per_click"] == pytest.approx(0.5, abs=0.05)
     assert 0.7 < found[PACED]["expected_per_click"] < 1.05
@@ -110,7 +110,7 @@ def test_the_gap_compares_the_money_with_the_requests() -> None:
     even = replace(offered, price=np.full(count, one.past.cost / 8 / (count // 4)))
     first = np.arange(count) < count // 4
     found = bidding._count(replace(one, days=(even,)), "1/8", FIXED, [Bought(first, np.zeros(count))])
-    assert found.spent == pytest.approx(found.money)
+    assert found.sums[:, 1].sum() == pytest.approx(one.money("1/8"))
     assert found.gap == pytest.approx(3 / 8, abs=0.01)
 
 
@@ -151,17 +151,20 @@ def test_a_strategy_starts_with_what_the_past_days_would_have_needed() -> None:
         pace = Pace(len(past.price) / 2, 2.0, 4.0)
         assert [each.pace for each in ways.values()] == [None, None, pace, pace]
         assert [each.evidence for each in ways.values()] == [None, None, None, evidence]
+        half = strategies(past, share, (2.0, 4.0), evidence, volume=0.5)
+        assert [each.start for each in half.values()] == [each.start for each in ways.values()]
+        assert half[PACED].pace == replace(pace, requests=pace.requests / 2)
 
 
 def test_a_gain_of_the_promised_size_is_seen_in_four_of_five_tests() -> None:
     """Many tests are made up, with as many clicks as published, in which one strategy buys that much more."""
     measured = [campaign("1458", "June", 10, 3), campaign("2997", "October", 20, 3)]
-    results = [each for one in measured for each in bidding._bid(one, (2.0, 4.0), PriceEvidence(0.0, 1.0))]
+    results = [each for one in measured for each in bidding.bid(one, (2.0, 4.0), PriceEvidence(0.0, 1.0))]
     promised = bidding._smallest_gains(results, "1/8")[f"{LINEAR} over {FIXED}"]
     main = [each for each in results if each.budget == "1/8"]
     random, seen, differ, simple = np.random.default_rng(1), 0, 0.0, 0.0
     for one in measured:
-        counted = bidding._clicks([each for each in main if each.campaign is one])
+        counted = bidding.clicks_by_people([each for each in main if each.campaign is one])
         scale = CAMPAIGNS[one.name]["published"]["test"]["clicks"] / one.clicks
         differ += scale * ((counted[:, 1] - counted[:, 0]) ** 2).sum()
         simple += scale * counted[:, 0].sum()
@@ -170,7 +173,7 @@ def test_a_gain_of_the_promised_size_is_seen_in_four_of_five_tests() -> None:
         only_linear, only_fixed = (random.poisson((differ + sign * more) / 2000, 1000) for sign in (1, -1))
         both = random.poisson((simple - (differ - more) / 2) / 1000, 1000)
         sums = np.column_stack([both + only_fixed, both + only_linear]).astype(np.float64)
-        seen += with_interval(sums, partial(bidding._gained, simpler=0, other=1))["low"] > 0
+        seen += with_interval(sums, partial(bidding.gained, simpler=0, other=1))["low"] > 0
     assert 0.65 < seen / 60 < 0.95
 
 

@@ -8,14 +8,15 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from ad_bidding import bidding, compare, dataset, events, leak, speed
+from ad_bidding import bidding, compare, dataset, events, final, leak, speed
 from live_ranking import logs, results
 from live_ranking.features import parity, stream
 from live_ranking.serving import load
 
 DATA_VARIABLE = "AD_BIDDING_DATA"
 EXPECTED = (
-    dataset.DataProblem, results.NotReproducible, stream.JobFailed, parity.Unproven, load.Failed, OSError,
+    dataset.DataProblem, results.NotReproducible, stream.JobFailed, parity.Unproven, load.Failed,
+    final.Refused, OSError,
 )  # fmt: skip
 
 
@@ -68,6 +69,14 @@ def _speed(options: argparse.Namespace) -> dict[str, Any]:
     return speed.run(options.data_dir / "ads")
 
 
+def _rehearse(options: argparse.Namespace) -> dict[str, Any]:
+    return final.rehearse(options.data_dir / "ads")
+
+
+def _test(options: argparse.Namespace) -> dict[str, Any]:
+    return final.run(options.data_dir / "ads", options.write)
+
+
 def _parity(options: argparse.Namespace) -> dict[str, Any]:
     last = options.start + timedelta(days=options.days - 1)
     with dataset.open_training(options.data_dir / "ads") as con:
@@ -94,6 +103,8 @@ def _parser() -> argparse.ArgumentParser:
         ("compare", _compare, "compare click models on days before the test, and choose one (4 minutes)"),
         ("strategies", _strategies, "compare ways to bid on days before the test, and choose one"),
         ("speed", _speed, "measure how long a bid takes, from the request to the answer, under load"),
+        ("rehearse", _rehearse, "do the final test on the last training days (4 minutes)"),
+        ("test", _test, "open the test days, once, for click models and bids (needs --write)"),
     ):
         commands.add_parser(name, help=text, description=text).set_defaults(run=run)
     text = "compute the features of some training days with both engines and compare every value"
