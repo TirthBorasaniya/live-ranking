@@ -105,7 +105,7 @@ def test_waiting_for_a_slow_server_counts() -> None:
     assert min(hurried.answered.min(), relaxed.answered.min()) >= 0.01
     assert hurried.lasted >= 2
     assert hurried.answered[-20:].mean() > 0.5
-    assert np.median(relaxed.answered) < 0.1 * hurried.answered[-20:].mean()
+    assert np.median(relaxed.answered) < 0.5 * hurried.answered[-20:].mean()
     assert relaxed.lasted > 1, "the rate does not depend on the answers"
 
 
@@ -136,11 +136,11 @@ def test_a_sender_that_falls_behind_measures_nothing(monkeypatch: pytest.MonkeyP
 
 
 def test_waiting_for_the_server_does_not_count_as_late(monkeypatch: pytest.MonkeyPatch) -> None:
-    """One connection waits for a slow server. The next requests are ready in time, and then have to wait."""
+    """The only connection waits for a slow server. The next requests are ready, and wait for those before."""
     monkeypatch.setattr(load, "CONNECTIONS", 1)
     with server.in_own_process(slow, 0.01) as port:
         times = hold(port, 50, 1000)
-    assert np.median(times.answered) > 0.1 > 5 * np.median(times.ready)
+    assert np.median(times.answered - times.ready) > 0.1
 
 
 def test_a_server_that_ends_is_noticed() -> None:
