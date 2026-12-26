@@ -1,8 +1,10 @@
 [project]
 name = "live-ranking"
 version = "0.1.0"
-description = "Personalized Bluesky feed and ranking platform"
+description = "Ranking platform for a Bluesky feed, with an offline ads module on the same code"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "boto3>=1.42",

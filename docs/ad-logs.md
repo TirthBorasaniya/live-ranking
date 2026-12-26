@@ -5,7 +5,7 @@ The ads module learns from real auctions of 2013. The ad buyer iPinYou published
 someone clicked.
 
 **Terms.** "The data is made available for non-commercial use." This repository holds no rows of it and no models that
-were trained on it.
+were trained on it. [DATA.md](../DATA.md) has the details.
 
 **Source.** The original download server is gone. `ad-bidding load` gets the 34 files it needs, 1.3 GB, from a
 [copy on Kaggle](https://www.kaggle.com/datasets/lastsummer/ipinyou), and compares each with the checksum in the

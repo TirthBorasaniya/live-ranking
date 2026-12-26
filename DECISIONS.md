@@ -282,3 +282,13 @@
 - **Consequences.** On an idle Mac, one process meets the goal up to 14,000 requests per second. For more, campaigns
   can be divided among several. Bids that are open at the same moment do not know of each other, so together they can
   exceed the end of a budget by a few ads.
+
+## 29. Publish the code and totals, but no data and no models
+
+- **Context.** The ad logs are for non-commercial use, and Bluesky posts belong to their authors. Readers should still
+  be able to check the results.
+- **Decision.** The code is under the MIT license. The repository holds totals, the commands that made them, and the
+  checksums of the ad logs. Collected posts, rows of the logs and learned models stay out.
+- **Alternatives.** A small sample of the data would make the start easier, but its owners did not release it for that.
+  The Apache license adds a clause on patents that a project of this size does not need.
+- **Consequences.** Whoever wants to repeat a result gets the data from its source and accepts its terms.
