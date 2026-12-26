@@ -2,11 +2,15 @@
 
 import bz2
 import os
+import random
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from ad_bidding import dataset
 
 needs_real_logs = pytest.mark.skipif("AD_BIDDING_DATA" not in os.environ, reason="needs the real ad logs")
 COLUMNS = (
@@ -30,3 +34,33 @@ def write_log(path: Path, rows: Iterable[dict[str, Any]], extra: Iterable[str] =
     lines = ["\t".join(str(row[name]) for name in (*COLUMNS, *extra)) for row in rows]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bz2.compress("".join(line + "\n" for line in lines).encode()))
+
+
+def store_training_days(folder: Path) -> Path:
+    """Every campaign on its training days. One of two sites is much better. Every day has its own slot."""
+    random.seed(3)
+    logs: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
+    for campaign, facts in dataset.CAMPAIGNS.items():
+        part = f"training{'2nd' if facts['season'] == 2 else '3rd'}"
+        first, last = (date.fromisoformat(day) for day in facts["training"])
+        for day in range(first.toordinal(), last.toordinal() + 1):
+            text = date.fromordinal(day).strftime("%Y%m%d")
+            shown, clicked = logs.setdefault(f"{part}/{{}}.{text}.txt.bz2", ([], []))
+            for n in range(120):
+                good = random.random() < 0.5
+                row = ad(
+                    f"{campaign}-{text}-{n}",
+                    f"{text}{n // 5:02}{12 * (n % 5):02}00000",
+                    f"viewer-{random.randrange(5000)}",
+                    campaign=campaign,
+                    site="good" if good else "bad",
+                    slot=f"slot-{text}",
+                    price=random.randrange(10, 200),
+                )
+                shown.append(row)
+                clicked += [row] if random.random() < (0.4 if good else 0.05) else []
+    for name, rows in logs.items():
+        for kind, chosen in zip(("imp", "clk"), rows, strict=True):
+            write_log(folder / name.format(kind), chosen)
+    dataset.store(folder, folder / "ads", [name.format(kind) for name in logs for kind in ("imp", "clk")])
+    return folder / "ads"

@@ -1,6 +1,5 @@
 """The comparison of click models: what each may see, and when a more complex one replaces a simpler one."""
 
-import random
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
@@ -15,38 +14,12 @@ from ad_bidding import compare, dataset
 from ad_bidding.compare import KINDS, MEASURED_DAYS, RULES, SETTINGS_DAYS, Ads, choose
 from live_ranking.learning import logistic, trees
 from live_ranking.learning.facts import Floats
-from tests.ad_logs import ad, write_log
+from tests.ad_logs import store_training_days
 
 
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
-    """Every campaign on its training days. One of two sites is much better. Every day has its own slot."""
-    random.seed(3)
-    logs: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
-    for campaign, facts in dataset.CAMPAIGNS.items():
-        part = f"training{'2nd' if facts['season'] == 2 else '3rd'}"
-        first, last = (date.fromisoformat(day) for day in facts["training"])
-        for day in range(first.toordinal(), last.toordinal() + 1):
-            text = date.fromordinal(day).strftime("%Y%m%d")
-            shown, clicked = logs.setdefault(f"{part}/{{}}.{text}.txt.bz2", ([], []))
-            for n in range(120):
-                good = random.random() < 0.5
-                row = ad(
-                    f"{campaign}-{text}-{n}",
-                    f"{text}{8 + n // 10:02}{6 * (n % 10):02}00000",
-                    f"viewer-{random.randrange(5000)}",
-                    campaign=campaign,
-                    site="good" if good else "bad",
-                    slot=f"slot-{text}",
-                    price=random.randrange(10, 200),
-                )
-                shown.append(row)
-                clicked += [row] if random.random() < (0.4 if good else 0.05) else []
-    for name, rows in logs.items():
-        for kind, chosen in zip(("imp", "clk"), rows, strict=True):
-            write_log(tmp_path / name.format(kind), chosen)
-    dataset.store(tmp_path, tmp_path / "ads", [name.format(kind) for name in logs for kind in ("imp", "clk")])
-    return tmp_path / "ads"
+    return store_training_days(tmp_path)
 
 
 def test_no_model_sees_the_days_that_it_is_measured_on(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:

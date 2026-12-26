@@ -1,6 +1,7 @@
 """How good predictions are, and how sure that is."""
 
 from collections.abc import Callable
+from functools import lru_cache
 
 import numpy as np
 
@@ -32,10 +33,15 @@ def interval(
     ``parts`` has one row per group of people and one column per sum. People are drawn again in groups,
     because rows of the same person are not independent. ``statistic`` gets one row of total sums per round.
     """
-    groups = len(parts)
-    drawn = np.random.default_rng(seed).multinomial(groups, np.full(groups, 1 / groups), rounds)
-    low, high = np.quantile(statistic(drawn @ parts), [0.025, 0.975])
+    low, high = np.quantile(statistic(_drawn(len(parts), rounds, seed) @ parts), [0.025, 0.975])
     return float(low), float(high)
+
+
+@lru_cache(maxsize=1)
+def _drawn(groups: int, rounds: int, seed: int) -> Floats:
+    """Return how often each group was drawn in each round."""
+    random = np.random.default_rng(seed)
+    return random.multinomial(groups, np.full(groups, 1 / groups), rounds).astype(np.float64)
 
 
 def slope(log_odds: Floats, happened: Floats) -> tuple[float, float]:
@@ -43,14 +49,22 @@ def slope(log_odds: Floats, happened: Floats) -> tuple[float, float]:
 
     A model that exaggerates has a slope below 1, and one that is too careful a slope above 1.
     """
-    middle = log_odds.mean()
-    rows = np.column_stack([np.ones(len(log_odds)), log_odds - middle])
-    line = np.array([middle, 1.0])
+    missing, errors = unexplained(log_odds - log_odds.mean(), log_odds, happened)
+    return 1 + float(missing[1]), float(errors[1])
+
+
+def unexplained(column: Floats, log_odds: Floats, happened: Floats) -> tuple[Floats, Floats]:
+    """Return what a number says about the events that the predictions miss.
+
+    The result has a constant and the weight of the number, to be added to the log-odds, and the standard
+    error of both.
+    """
+    rows, missing = np.column_stack([np.ones(len(column)), column]), np.zeros(2)
     for _ in range(25):
-        chance = 1 / (1 + np.exp(-(rows @ line)))
+        chance = 1 / (1 + np.exp(-(log_odds + rows @ missing)))
         spread = (rows * (chance * (1 - chance))[:, None]).T @ rows
         step = np.linalg.solve(spread, rows.T @ (chance - happened))
-        line -= step
+        missing -= step
         if np.abs(step).max() < 1e-9:
             break
-    return float(line[1]), float(np.sqrt(np.linalg.inv(spread)[1, 1]))
+    return missing, np.sqrt(np.diag(np.linalg.inv(spread)))

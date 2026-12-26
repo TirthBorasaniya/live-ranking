@@ -91,9 +91,7 @@ class Period:
 
 def prepare(con: duckdb.DuckDBPyConnection, periods: Sequence[Period]) -> None:
     """Work out the facts of every ad, and how all sites and slots did before each moment that is needed."""
-    con.execute(f"""CREATE OR REPLACE TEMP TABLE agents AS
-        SELECT user_agent, {_named(SYSTEMS)} AS system, {_named(BROWSERS)} AS browser
-        FROM (SELECT DISTINCT user_agent FROM ads WHERE user_agent IS NOT NULL)""").fetchall()
+    name_agents(con)
     events.prepare(con)
     asked = " UNION ".join(
         [
@@ -111,15 +109,23 @@ def prepare(con: duckdb.DuckDBPyConnection, periods: Sequence[Period]) -> None:
     con.execute("DROP TABLE counted")
 
 
+def name_agents(con: duckdb.DuckDBPyConnection) -> None:
+    """Create ``agents``, with the system and the browser of every user agent. ``service`` does it live."""
+    con.execute(f"""CREATE OR REPLACE TEMP TABLE agents AS
+        SELECT user_agent, {_named(SYSTEMS)} AS system, {_named(BROWSERS)} AS browser
+        FROM (SELECT DISTINCT user_agent FROM ads WHERE user_agent IS NOT NULL)""").fetchall()
+
+
 def learning_rows(con: duckdb.DuckDBPyConnection, until: date) -> tuple[pa.Table, Floats, Floats]:
     """Return what a model may learn from that starts on the day ``until``: rows, clicks and weights.
 
-    A click that was not known by then does not count as one.
+    A click that was not known by then does not count as one. The rows also have the time and the price of
+    each ad, from which a bidder learns how much a bid spends.
     """
     known = f"clicked AND {events.CLICK_KNOWN_US} < {_midnight(f"DATE '{until}'")}"
     table = con.sql(f"""
         SELECT {_COLUMNS}, known::DOUBLE AS happened,
-            (CASE WHEN known THEN 1 ELSE {ONE_IN} END)::DOUBLE AS weight
+            (CASE WHEN known THEN 1 ELSE {ONE_IN} END)::DOUBLE AS weight, time_us, day, price
         FROM (SELECT *, day AS until, {known} AS known FROM ads WHERE day < DATE '{until}') {_JOINED}
         WHERE known OR hash(bid_id, 1) % {ONE_IN} = 0
         ORDER BY time_us, bid_id""").to_arrow_table()

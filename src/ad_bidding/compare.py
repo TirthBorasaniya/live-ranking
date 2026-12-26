@@ -201,18 +201,19 @@ class Ads:
         return np.column_stack([np.bincount(people, each[rows], 1000) for each in values])
 
 
-def choose(names: Sequence[str], loss: Floats) -> tuple[str, list[dict[str, Any]]]:
-    """Go from the simplest model to the most complex, and move on only if the loss is lower beyond chance.
+def choose(
+    names: Sequence[str], sums: Floats, gain: Callable[..., Floats] | None = None, what: str = "model"
+) -> tuple[str, list[dict[str, Any]]]:
+    """Go from the simplest model to the most complex, and move on only if the next is better beyond chance.
 
-    ``loss`` has one row per group of viewers and one column per model.
+    ``sums`` has one row per group of viewers and one column per model, usually with its loss. ``gain`` says
+    how much better one column is than a simpler one.
     """
     current, steps = 0, []
     for other in range(1, len(names)):
-        better = with_interval(loss, partial(_saved, simpler=current, other=other))
+        better = with_interval(sums, partial(gain or _saved, simpler=current, other=other))
         replaces = better["low"] > 0
-        steps.append(
-            {"model": names[other], "than": names[current], "better_by": better, "replaces": replaces}
-        )
+        steps.append({what: names[other], "than": names[current], "better_by": better, "replaces": replaces})
         current = other if replaces else current
     return names[current], steps
 

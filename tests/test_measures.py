@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from live_ranking.learning.measures import interval, losses, places, slope
+from live_ranking.learning.measures import interval, losses, places, slope, unexplained
 
 
 def test_the_loss_is_the_surprise_about_what_happened() -> None:
@@ -44,3 +44,13 @@ def test_the_slope_says_how_much_a_model_exaggerates(stretched: float) -> None:
     happened = (random.random(200_000) < 1 / (1 + np.exp(-log_odds))).astype(np.float64)
     found, error = slope(-3 + stretched * (log_odds + 3), happened)
     assert abs(found - 1 / stretched) < 3 * error < 0.1
+
+
+def test_a_number_that_the_model_does_not_know_explains_the_rest() -> None:
+    random = np.random.default_rng(7)
+    log_odds, number = random.normal(-3, 1, 200_000), random.normal(4, 1, 200_000)
+    truth = log_odds - 0.9 + 0.2 * number
+    happened = (random.random(200_000) < 1 / (1 + np.exp(-truth))).astype(np.float64)
+    missing, errors = unexplained(number, log_odds, happened)
+    assert (np.abs(missing - (-0.9, 0.2)) < 3 * errors).all()
+    assert (errors < (0.06, 0.02)).all()
