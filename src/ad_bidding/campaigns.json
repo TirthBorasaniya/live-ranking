@@ -1,0 +1,23 @@
+{
+  "about": "First and last day of each part, in local time. A campaign is trained only on days before its first test day. The published counts are those of Table 3 in https://arxiv.org/abs/1407.7073, which counts ads that were logged twice twice.",
+  "campaigns": {
+    "1458": {"season": 2, "training": ["2013-06-06", "2013-06-12"], "test": ["2013-06-13", "2013-06-15"],
+      "published": {"training": {"ads": 3083056, "clicks": 2454}, "test": {"ads": 614638, "clicks": 543}}},
+    "2259": {"season": 3, "training": ["2013-10-19", "2013-10-21"], "test": ["2013-10-22", "2013-10-25"],
+      "published": {"training": {"ads": 835556, "clicks": 280}, "test": {"ads": 417197, "clicks": 131}}},
+    "2261": {"season": 3, "training": ["2013-10-24", "2013-10-26"], "test": ["2013-10-27", "2013-10-28"],
+      "published": {"training": {"ads": 687617, "clicks": 207}, "test": {"ads": 343862, "clicks": 97}}},
+    "2821": {"season": 3, "training": ["2013-10-21", "2013-10-22"], "test": ["2013-10-23", "2013-10-26"],
+      "published": {"training": {"ads": 1322561, "clicks": 843}, "test": {"ads": 661964, "clicks": 394}}},
+    "2997": {"season": 3, "training": ["2013-10-23", "2013-10-25"], "test": ["2013-10-26", "2013-10-27"],
+      "published": {"training": {"ads": 312437, "clicks": 1386}, "test": {"ads": 156063, "clicks": 533}}},
+    "3358": {"season": 2, "training": ["2013-06-06", "2013-06-12"], "test": ["2013-06-13", "2013-06-15"],
+      "published": {"training": {"ads": 1742104, "clicks": 1358}, "test": {"ads": 300928, "clicks": 339}}},
+    "3386": {"season": 2, "training": ["2013-06-06", "2013-06-12"], "test": ["2013-06-13", "2013-06-15"],
+      "published": {"training": {"ads": 2847802, "clicks": 2076}, "test": {"ads": 545421, "clicks": 496}}},
+    "3427": {"season": 2, "training": ["2013-06-06", "2013-06-12"], "test": ["2013-06-13", "2013-06-15"],
+      "published": {"training": {"ads": 2593765, "clicks": 1926}, "test": {"ads": 536795, "clicks": 395}}},
+    "3476": {"season": 2, "training": ["2013-06-06", "2013-06-12"], "test": ["2013-06-13", "2013-06-15"],
+      "published": {"training": {"ads": 1970360, "clicks": 1027}, "test": {"ads": 523848, "clicks": 302}}}
+  }
+}
