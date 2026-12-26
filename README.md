@@ -85,6 +85,9 @@ up to a minute late and in random order.
 **The ad logs are complete.** The ads and clicks of all 9 campaigns match the
 [published counts](results/ad-logs.json).
 
+**The user tags of the ad logs give the clicks away** in 4 of the 5 campaigns of June 2013. They were written after the
+clicks, so no feature uses them ([note](docs/ad-logs.md#user-tags-are-not-used)).
+
 ## Data and privacy
 
 The stream is public, but a stored copy is still personal data. What people read is not public at all.

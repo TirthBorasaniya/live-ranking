@@ -174,8 +174,8 @@
 
 ## 18. Leave out the user tags of the ad logs
 
-- **Context.** In season 2, the tags of a viewer were written after the clicks and give them away. Published results for
-  this data use them.
+- **Context.** In season 2, the tags of a viewer were written after the clicks, and in four of five campaigns they give
+  the clicks away. Published results for this data use them.
 - **Decision.** No feature or model may use the tags. They are stored apart from the ads, and only the check that shows
   the leak reads them.
 - **Alternatives.** Season 3 does not have the problem, but models that use tags in one season and not in the other

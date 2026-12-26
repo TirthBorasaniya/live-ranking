@@ -43,10 +43,33 @@ data in the code, and it returns training days only.
 
 ## User tags are not used
 
-The logs also describe each viewer with tags. In season 2, some tags mark a few viewers who click far more often than
-all others. A viewer has the same tags on every day of the week, also on the days before the first click. So the
-profiles must have been written once, after the clicks. A model that learns from them looks far better than it could be
-in a live auction.
+The logs also describe each viewer with tags. In four of the five campaigns of season 2, the tags give the clicks away.
+A model that learns from them looks far better than it could be in a live auction.
 
-`load` keeps the tags in a folder of their own. `ad-bidding leak` measures the problem on the training days, and a test
-makes sure that it is found.
+- **A few viewers make most of the clicks.** Viewers with the tag 11278 clicked 34% of the ads of campaign 1458, all
+  others 0.02%. They saw 0.2% of its ads and made 70% of its clicks.
+- **The tags were written after the clicks.** In season 2, viewers have the same tags on every day, also before their
+  first click. That holds for all but one of the 572,932 viewers who saw ads on several days. Yet the tag depends on
+  the day of the click: 93% of those who first clicked an ad of campaign 1458 on 12 June have it, and 9% of those who
+  clicked on 6 June. A profile from before that week could not know who would click on which day.
+- **They beat everything known before the ad.** For each campaign, a simple score was learned on all training days but
+  the last, and tried on the last one. The table shows how often a clicked ad scores higher than one that was not
+  clicked. 0.50 is a coin toss.
+
+| Campaign | Season | Clicks on the last day | Score without tags | Score from tags only |
+|---|---|---|---|---|
+| 1458 | 2 | 355 | 0.68 | 0.97 |
+| 3358 | 2 | 303 | 0.74 | 0.93 |
+| 3386 | 2 | 355 | 0.73 | 0.61 |
+| 3427 | 2 | 310 | 0.74 | 0.94 |
+| 3476 | 2 | 37 | 0.62 | 0.90 |
+| 2259 | 3 | 67 | 0.69 | 0.50 |
+| 2261 | 3 | 83 | 0.64 | 0.45 |
+| 2821 | 3 | 323 | 0.60 | 0.53 |
+| 2997 | 3 | 360 | 0.54 | 0.51 |
+
+Campaign 3386 and season 3 do not have the problem. The tags are left out there as well, so that all campaigns are
+treated alike.
+
+`load` keeps the tags in a folder of their own, and a test makes sure that no feature uses them. The numbers are in
+[results/ad-tags.json](../results/ad-tags.json) and come from `ad-bidding leak`, which reads training days only.
