@@ -24,7 +24,7 @@ of a campaign differ from the [published counts](https://arxiv.org/abs/1407.7073
 | Folder | One row per | Used for |
 |---|---|---|
 | `ads/training` | ad of the training files | Features and models |
-| `ads/test` | ad of the test files | The final comparison |
+| `ads/test` | ad of the test files | The final test |
 | `ads/tags` | ad, with the tags of its viewer | Showing why no model may use them |
 
 - **Seasons 2 and 3,** of June and October 2013. Season 1 does not name the campaigns.
@@ -38,8 +38,8 @@ of a campaign differ from the [published counts](https://arxiv.org/abs/1407.7073
 ## Which days are used for what
 
 A campaign is trained only on days before its first test day. The official test of season 3 overlaps with the training
-files, so later training days are not used. `campaigns.json` lists the days. `open_training` is the only way to the
-data in the code, and it returns training days only.
+files, so later training days are not used. `campaigns.json` lists the days. `open_training` returns training days only.
+`open_test` adds the test days, and only the [final test](ads-test.md) calls it. It ran once.
 
 ## User tags are not used
 

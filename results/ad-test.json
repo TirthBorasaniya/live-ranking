@@ -1,0 +1,2123 @@
+{
+  "made_with": {
+    "commit": "5f0980286ecbb5827b9697355379ba094d5da61d",
+    "started_at": "2026-12-26T20:51:56+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "ads": {
+      "1458": 613990,
+      "3358": 298910,
+      "3386": 544307,
+      "3427": 535581,
+      "3476": 523564,
+      "2259": 416997,
+      "2821": 660553,
+      "2997": 156007,
+      "2261": 343522
+    },
+    "click_models": {
+      "comparison": {
+        "all": {
+          "ads": 4093431,
+          "clicks": 2993,
+          "models": {
+            "campaign average": {
+              "loss_saved": {
+                "value": 0.0,
+                "low": 0.0,
+                "high": 0.0
+              },
+              "click_scores_higher": {
+                "value": 0.48372758540996347,
+                "low": 0.4739718470793697,
+                "high": 0.4940515167979363
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.18376211159371866,
+                "low": 0.17071340805827132,
+                "high": 0.19679170926041284
+              }
+            },
+            "logistic regression": {
+              "loss_saved": {
+                "value": 0.059408407535345056,
+                "low": 0.054148163746631034,
+                "high": 0.06447153255827688
+              },
+              "click_scores_higher": {
+                "value": 0.7186396515215331,
+                "low": 0.7087566773320926,
+                "high": 0.7280193841284747
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.3758770464416973,
+                "low": 0.3586465643026875,
+                "high": 0.393315777627729
+              }
+            },
+            "boosted trees": {
+              "loss_saved": {
+                "value": 0.059451052765624963,
+                "low": 0.05459413912834549,
+                "high": 0.0643622347446234
+              },
+              "click_scores_higher": {
+                "value": 0.7198350773833353,
+                "low": 0.7105709156667457,
+                "high": 0.7285854642441911
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.37621115937186766,
+                "low": 0.359322873150668,
+                "high": 0.39352676819904625
+              }
+            },
+            "neural network": {
+              "loss_saved": {
+                "value": 0.061129971827019604,
+                "low": 0.05596198693734282,
+                "high": 0.06630790807302683
+              },
+              "click_scores_higher": {
+                "value": 0.7113128911216879,
+                "low": 0.701946468445301,
+                "high": 0.720560388667226
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.38189107918476445,
+                "low": 0.36507362952727956,
+                "high": 0.3996154894934208
+              }
+            }
+          }
+        },
+        "June": {
+          "ads": 2516352,
+          "clicks": 1863,
+          "models": {
+            "campaign average": {
+              "loss_saved": {
+                "value": 0.0,
+                "low": 0.0,
+                "high": 0.0
+              },
+              "click_scores_higher": {
+                "value": 0.4890536742451357,
+                "low": 0.4767019702656249,
+                "high": 0.5014781120073512
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.13365539452495975,
+                "low": 0.11837798971537909,
+                "high": 0.14917752570157491
+              }
+            },
+            "logistic regression": {
+              "loss_saved": {
+                "value": 0.08474709030359757,
+                "low": 0.07756664346031782,
+                "high": 0.0925451086808464
+              },
+              "click_scores_higher": {
+                "value": 0.7719522532756526,
+                "low": 0.7616128920701113,
+                "high": 0.7828466962620164
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.4294149221685454,
+                "low": 0.40829415077612624,
+                "high": 0.45235704702838136
+              }
+            },
+            "boosted trees": {
+              "loss_saved": {
+                "value": 0.08261417509098092,
+                "low": 0.07540814492062367,
+                "high": 0.08990898052761913
+              },
+              "click_scores_higher": {
+                "value": 0.772597379965723,
+                "low": 0.7619189405572466,
+                "high": 0.7836389486616511
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.41814278046162107,
+                "low": 0.39651025202082263,
+                "high": 0.44050019169751453
+              }
+            },
+            "neural network": {
+              "loss_saved": {
+                "value": 0.08565827810084216,
+                "low": 0.07814104909080566,
+                "high": 0.09368026308489141
+              },
+              "click_scores_higher": {
+                "value": 0.7735872152250388,
+                "low": 0.7632307407665382,
+                "high": 0.7845222434870488
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.4251207729468599,
+                "low": 0.4038559405586014,
+                "high": 0.44724544263427746
+              }
+            }
+          }
+        },
+        "October": {
+          "ads": 1577079,
+          "clicks": 1130,
+          "models": {
+            "campaign average": {
+              "loss_saved": {
+                "value": 0.0,
+                "low": 0.0,
+                "high": 0.0
+              },
+              "click_scores_higher": {
+                "value": 0.4749466088613583,
+                "low": 0.45950357471101533,
+                "high": 0.4907968642990848
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.2663716814159292,
+                "low": 0.24194952132288947,
+                "high": 0.29254853415786375
+              }
+            },
+            "logistic regression": {
+              "loss_saved": {
+                "value": 0.01535401346235511,
+                "low": 0.01007407327608998,
+                "high": 0.020298579342955186
+              },
+              "click_scores_higher": {
+                "value": 0.6307446275676192,
+                "low": 0.6150978571031016,
+                "high": 0.6461025085854497
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.28761061946902655,
+                "low": 0.2626019791749464,
+                "high": 0.3141367997663079
+              }
+            },
+            "boosted trees": {
+              "loss_saved": {
+                "value": 0.01917913617805328,
+                "low": 0.014391007953435307,
+                "high": 0.023965457781917998
+              },
+              "click_scores_higher": {
+                "value": 0.6328473165771517,
+                "low": 0.6157917134523229,
+                "high": 0.6487524377222386
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.3070796460176991,
+                "low": 0.2807319738369934,
+                "high": 0.3342765577119509
+              }
+            },
+            "neural network": {
+              "loss_saved": {
+                "value": 0.018484516243829453,
+                "low": 0.01399003673986067,
+                "high": 0.022763868082770082
+              },
+              "click_scores_higher": {
+                "value": 0.6086429213831532,
+                "low": 0.5937981938318792,
+                "high": 0.6240184852460374
+              },
+              "clicks_for_an_eighth_of_the_money": {
+                "value": 0.3106194690265487,
+                "low": 0.28425154320987656,
+                "high": 0.3384770768561263
+              }
+            }
+          }
+        }
+      },
+      "level": {
+        "rule": {
+          "prior": 20,
+          "half_life_us": 43200000000,
+          "delay_us": 7200000000,
+          "step_us": 600000000
+        },
+        "slope": {
+          "June": {
+            "value": 1.0021692160196636,
+            "error": 0.01722877659777216
+          },
+          "October": {
+            "value": 0.8940371213634476,
+            "error": 0.025512549651812173
+          }
+        },
+        "loss_per_click": {
+          "June": {
+            "learned": 7.505394654701705,
+            "moving": 7.505798042640792
+          },
+          "October": {
+            "learned": 7.692687961853882,
+            "moving": 7.6571135066253335
+          }
+        },
+        "predicted_per_click": {
+          "period": {
+            "June": {
+              "clicks": 1863,
+              "learned": 1.0223232921821912,
+              "moving": 1.0044595116079695
+            },
+            "October": {
+              "clicks": 1130,
+              "learned": 1.3201271918568076,
+              "moving": 1.0674132619132135
+            }
+          },
+          "campaign": {
+            "3358": {
+              "clicks": 255,
+              "learned": 1.016177892763877,
+              "moving": 0.9921391436577738
+            },
+            "3427": {
+              "clicks": 363,
+              "learned": 1.1381951475955503,
+              "moving": 1.0191442375860553
+            },
+            "3386": {
+              "clicks": 443,
+              "learned": 0.9636769893560619,
+              "moving": 0.9699401414138692
+            },
+            "1458": {
+              "clicks": 515,
+              "learned": 0.9800601812111223,
+              "moving": 1.018518066260051
+            },
+            "3476": {
+              "clicks": 287,
+              "learned": 1.047589520881301,
+              "moving": 1.0248883048039896
+            },
+            "2259": {
+              "clicks": 130,
+              "learned": 1.1181709555771633,
+              "moving": 1.0307491440934955
+            },
+            "2821": {
+              "clicks": 374,
+              "learned": 1.4340863982752297,
+              "moving": 1.120517219872832
+            },
+            "2997": {
+              "clicks": 529,
+              "learned": 1.3241959921803308,
+              "moving": 1.043413562563678
+            },
+            "2261": {
+              "clicks": 97,
+              "learned": 1.1292114407600133,
+              "moving": 1.0426843546541218
+            }
+          },
+          "day": {
+            "2013-06-13": {
+              "clicks": 599,
+              "learned": 1.0318863460996175,
+              "moving": 1.0414390735006496
+            },
+            "2013-06-14": {
+              "clicks": 622,
+              "learned": 1.0296277452067437,
+              "moving": 0.9925861099658223
+            },
+            "2013-06-15": {
+              "clicks": 642,
+              "learned": 1.006323854363542,
+              "moving": 0.9814602876947672
+            },
+            "2013-10-22": {
+              "clicks": 9,
+              "learned": 1.1194959966840146,
+              "moving": 1.1503952390229268
+            },
+            "2013-10-23": {
+              "clicks": 112,
+              "learned": 1.2424571549385655,
+              "moving": 1.0764950464421326
+            },
+            "2013-10-24": {
+              "clicks": 199,
+              "learned": 1.3126225675203709,
+              "moving": 1.0846557219268782
+            },
+            "2013-10-25": {
+              "clicks": 184,
+              "learned": 1.4742662400458435,
+              "moving": 1.1212024464287715
+            },
+            "2013-10-26": {
+              "clicks": 118,
+              "learned": 1.5989836231590795,
+              "moving": 1.2318128487111344
+            },
+            "2013-10-27": {
+              "clicks": 427,
+              "learned": 1.2432382803814694,
+              "moving": 0.9945978720977946
+            },
+            "2013-10-28": {
+              "clicks": 81,
+              "learned": 1.117202087819029,
+              "moving": 1.0254449045638376
+            }
+          },
+          "exchange": {
+            "1": {
+              "clicks": 831,
+              "learned": 1.044331114497392,
+              "moving": 0.9988606671312968
+            },
+            "2": {
+              "clicks": 614,
+              "learned": 1.032255912280013,
+              "moving": 0.9719123633070124
+            },
+            "3": {
+              "clicks": 906,
+              "learned": 1.082357508642021,
+              "moving": 1.0313381149882874
+            },
+            "4": {
+              "clicks": 113,
+              "learned": 1.8900190367229135,
+              "moving": 1.4541552553612933
+            },
+            "None": {
+              "clicks": 529,
+              "learned": 1.3241959921803308,
+              "moving": 1.043413562563678
+            }
+          },
+          "hours": {
+            "0 to 5": {
+              "clicks": 452,
+              "learned": 1.1500592399456013,
+              "moving": 1.0740727664555039
+            },
+            "6 to 11": {
+              "clicks": 549,
+              "learned": 1.1688382422822112,
+              "moving": 1.0549535968856303
+            },
+            "12 to 17": {
+              "clicks": 974,
+              "learned": 1.1049851141228657,
+              "moving": 0.988413832326092
+            },
+            "18 to 23": {
+              "clicks": 1018,
+              "learned": 1.1380722470604772,
+              "moving": 1.0315516387762043
+            }
+          },
+          "price": {
+            "up to 30": {
+              "clicks": 328,
+              "learned": 1.8301024268696406,
+              "moving": 1.5634382787674879
+            },
+            "31 to 80": {
+              "clicks": 1046,
+              "learned": 1.1843893828681618,
+              "moving": 1.0993760468478326
+            },
+            "81 to 150": {
+              "clicks": 680,
+              "learned": 1.0933782020876834,
+              "moving": 0.9911194966652219
+            },
+            "over 150": {
+              "clicks": 939,
+              "learned": 0.8665494698798192,
+              "moving": 0.7888910520946811
+            }
+          }
+        }
+      },
+      "goal": {
+        "June": {
+          "predicted_per_click": 1.0044595116079695,
+          "met": true
+        },
+        "October": {
+          "predicted_per_click": 1.0674132619132135,
+          "met": true
+        }
+      }
+    },
+    "bids": {
+      "questions": [
+        {
+          "question": "does the linear bid buy more clicks than the fixed bid?",
+          "more": {
+            "value": 1.0021786492374727,
+            "low": 0.8276535830281253,
+            "high": 1.2014359423676009
+          },
+          "answer": "yes",
+          "counts": true
+        },
+        {
+          "question": "does the paced bid buy more clicks than the linear bid?",
+          "more": {
+            "value": 0.07725788900979326,
+            "low": 0.042546845433147185,
+            "high": 0.11185682326621924
+          },
+          "answer": "yes",
+          "counts": true
+        }
+      ],
+      "comparison": {
+        "1/2": {
+          "all": {
+            "fixed bid": {
+              "clicks": 1478,
+              "cost_per_click": 101.37036332882273,
+              "between": {
+                "clicks": [
+                  1402.975,
+                  1555.0
+                ],
+                "cost_per_click": [
+                  96.41829663987137,
+                  106.81879712863103
+                ]
+              },
+              "spent": 0.8967376600385617,
+              "gap": 0.14499685379280305
+            },
+            "linear bid": {
+              "clicks": 2005,
+              "cost_per_click": 72.13990324189525,
+              "expected_per_click": 1.0682430064949922,
+              "between": {
+                "clicks": [
+                  1917.0,
+                  2089.0
+                ],
+                "cost_per_click": [
+                  69.2383749756635,
+                  75.46619905103302
+                ],
+                "expected_per_click": [
+                  1.0253216120934163,
+                  1.117120981452353
+                ]
+              },
+              "spent": 0.8657049571991693,
+              "gap": 0.1240543137768392,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.3565629228687415,
+                  "low": 0.30081039058941783,
+                  "high": 0.41197599322114764
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 2077,
+              "cost_per_click": 70.75147424169475,
+              "expected_per_click": 1.0459893694511926,
+              "between": {
+                "clicks": [
+                  1987.95,
+                  2162.0
+                ],
+                "cost_per_click": [
+                  67.99905673941163,
+                  73.89097189981896
+                ],
+                "expected_per_click": [
+                  1.0050686820938186,
+                  1.0932785615102034
+                ]
+              },
+              "spent": 0.8795326422104965,
+              "gap": 0.1195265185713648,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.40527740189445194,
+                  "low": 0.35176130676961176,
+                  "high": 0.4596996091192114
+                },
+                "linear bid": {
+                  "value": 0.035910224438902745,
+                  "low": 0.017609181689276592,
+                  "high": 0.053691275167785234
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 2074,
+              "cost_per_click": 70.98537126325941,
+              "expected_per_click": 1.0255171481346481,
+              "between": {
+                "clicks": [
+                  1984.0,
+                  2157.0
+                ],
+                "cost_per_click": [
+                  68.27734988062338,
+                  74.1977673639113
+                ],
+                "expected_per_click": [
+                  0.9867355964804624,
+                  1.0706402710228553
+                ]
+              },
+              "spent": 0.881165696966001,
+              "gap": 0.12076437856247228,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.40324763193504737,
+                  "low": 0.34979228118110967,
+                  "high": 0.45915196071111236
+                },
+                "linear bid": {
+                  "value": 0.0344139650872818,
+                  "low": 0.01613676558514841,
+                  "high": 0.0525537005941617
+                },
+                "paced bid": {
+                  "value": -0.0014443909484833895,
+                  "low": -0.011349816441190192,
+                  "high": 0.008921846104083302
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 2076,
+              "cost_per_click": 71.12685741811175,
+              "expected_per_click": 1.2087857413311252,
+              "between": {
+                "clicks": [
+                  1989.0,
+                  2157.0249999999996
+                ],
+                "cost_per_click": [
+                  68.44024420689762,
+                  74.20198447712418
+                ],
+                "expected_per_click": [
+                  1.1624152948497655,
+                  1.2616607126997834
+                ]
+              },
+              "spent": 0.8837734324991707,
+              "gap": 0.12102555840441419
+            },
+            "best factor in hindsight": {
+              "clicks": 2190,
+              "cost_per_click": 70.64754611872145,
+              "between": {
+                "clicks": [
+                  2098.0,
+                  2279.0
+                ],
+                "cost_per_click": [
+                  67.91824751703942,
+                  73.78256550313223
+                ]
+              }
+            }
+          },
+          "June": {
+            "fixed bid": {
+              "clicks": 962,
+              "cost_per_click": 101.2272817047817,
+              "between": {
+                "clicks": [
+                  902.0,
+                  1021.0249999999999
+                ],
+                "cost_per_click": [
+                  95.30347563670256,
+                  107.98640985310422
+                ]
+              },
+              "spent": 0.988964914831279,
+              "gap": 0.06058110777194239
+            },
+            "linear bid": {
+              "clicks": 1450,
+              "cost_per_click": 67.07530551724138,
+              "expected_per_click": 1.0134066103534567,
+              "between": {
+                "clicks": [
+                  1374.0,
+                  1523.0
+                ],
+                "cost_per_click": [
+                  63.87020009399832,
+                  70.77293888864958
+                ],
+                "expected_per_click": [
+                  0.9651304029812253,
+                  1.067864886325989
+                ]
+              },
+              "spent": 0.9877314893714653,
+              "gap": 0.02681375883590202,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.5072765072765073,
+                  "low": 0.44033568173866267,
+                  "high": 0.5744257440536833
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 1466,
+              "cost_per_click": 66.08170600272851,
+              "expected_per_click": 1.0177620175552684,
+              "between": {
+                "clicks": [
+                  1389.0,
+                  1538.0
+                ],
+                "cost_per_click": [
+                  62.96299703846501,
+                  69.73218411139148
+                ],
+                "expected_per_click": [
+                  0.9698952460348383,
+                  1.0730507201048387
+                ]
+              },
+              "spent": 0.9838376866971731,
+              "gap": 0.016483309873786343,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.5239085239085239,
+                  "low": 0.4573971312662996,
+                  "high": 0.5909090909090909
+                },
+                "linear bid": {
+                  "value": 0.011034482758620689,
+                  "low": -0.001998285415917628,
+                  "high": 0.023337336993822913
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 1471,
+              "cost_per_click": 65.89112372535689,
+              "expected_per_click": 1.0055925143350566,
+              "between": {
+                "clicks": [
+                  1393.0,
+                  1543.0249999999999
+                ],
+                "cost_per_click": [
+                  62.83490569771174,
+                  69.54056141421393
+                ],
+                "expected_per_click": [
+                  0.9591931744345945,
+                  1.0601119108832269
+                ]
+              },
+              "spent": 0.9843460994476358,
+              "gap": 0.01790948585343575,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.5291060291060291,
+                  "low": 0.4579978957915832,
+                  "high": 0.6011401088862905
+                },
+                "linear bid": {
+                  "value": 0.014482758620689656,
+                  "low": 0.0,
+                  "high": 0.02770306000749108
+                },
+                "paced bid": {
+                  "value": 0.0034106412005457027,
+                  "low": -0.006513328880881379,
+                  "high": 0.013299462100128669
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 1467,
+              "cost_per_click": 66.09767552828902,
+              "expected_per_click": 1.0695285890276063,
+              "between": {
+                "clicks": [
+                  1393.0,
+                  1541.0
+                ],
+                "cost_per_click": [
+                  62.93532368591824,
+                  69.65791116590302
+                ],
+                "expected_per_click": [
+                  1.019100327856754,
+                  1.1265185748997886
+                ]
+              },
+              "spent": 0.9847467098460918,
+              "gap": 0.01648615851868986
+            },
+            "best factor in hindsight": {
+              "clicks": 1480,
+              "cost_per_click": 66.48536621621622,
+              "between": {
+                "clicks": [
+                  1405.0,
+                  1551.0249999999999
+                ],
+                "cost_per_click": [
+                  63.435893308118885,
+                  70.00318483044866
+                ]
+              }
+            }
+          },
+          "October": {
+            "fixed bid": {
+              "clicks": 516,
+              "cost_per_click": 101.63711627906977,
+              "between": {
+                "clicks": [
+                  472.0,
+                  560.0249999999999
+                ],
+                "cost_per_click": [
+                  93.56411475597355,
+                  111.26171937367303
+                ]
+              },
+              "spent": 0.7643775989512268,
+              "gap": 0.2505165363188789
+            },
+            "linear bid": {
+              "clicks": 555,
+              "cost_per_click": 85.37173513513514,
+              "expected_per_click": 1.21150926668459,
+              "between": {
+                "clicks": [
+                  507.0,
+                  604.0
+                ],
+                "cost_per_click": [
+                  78.45698141556291,
+                  93.4152498561478
+                ],
+                "expected_per_click": [
+                  1.113176123174091,
+                  1.325344479170754
+                ]
+              },
+              "spent": 0.6905784255800571,
+              "gap": 0.2456050074530107,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.0755813953488372,
+                  "low": -0.003932560692148759,
+                  "high": 0.16764384078475758
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 611,
+              "cost_per_click": 81.95586088379706,
+              "expected_per_click": 1.1137165345566344,
+              "between": {
+                "clicks": [
+                  562.0,
+                  660.0
+                ],
+                "cost_per_click": [
+                  75.85937725501995,
+                  89.16889991103203
+                ],
+                "expected_per_click": [
+                  1.0322888505085235,
+                  1.2111612802930383
+                ]
+              },
+              "spent": 0.7298391260042235,
+              "gap": 0.2483305294433379,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.18410852713178294,
+                  "low": 0.10569847419955547,
+                  "high": 0.26849712293081834
+                },
+                "linear bid": {
+                  "value": 0.1009009009009009,
+                  "low": 0.04419920141969832,
+                  "high": 0.15867591618154445
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 603,
+              "cost_per_click": 83.41263184079602,
+              "expected_per_click": 1.0741226810023061,
+              "between": {
+                "clicks": [
+                  556.0,
+                  651.0
+                ],
+                "cost_per_click": [
+                  77.36184733256529,
+                  90.48977032470796
+                ],
+                "expected_per_click": [
+                  0.9957149701444414,
+                  1.164551010337219
+                ]
+              },
+              "spent": 0.7330862121523275,
+              "gap": 0.24933299444876797,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.1686046511627907,
+                  "low": 0.09469065656565656,
+                  "high": 0.24843833531695705
+                },
+                "linear bid": {
+                  "value": 0.08648648648648649,
+                  "low": 0.028119507908611598,
+                  "high": 0.14638998136675857
+                },
+                "paced bid": {
+                  "value": -0.01309328968903437,
+                  "low": -0.03733800685731925,
+                  "high": 0.011687614144379327
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 609,
+              "cost_per_click": 83.24148768472907,
+              "expected_per_click": 1.5442376993430578,
+              "between": {
+                "clicks": [
+                  561.0,
+                  656.0
+                ],
+                "cost_per_click": [
+                  77.28806941184523,
+                  90.38039330357141
+                ],
+                "expected_per_click": [
+                  1.4342392613432844,
+                  1.6763869158642515
+                ]
+              },
+              "spent": 0.7388615061075133,
+              "gap": 0.2516998082615696
+            },
+            "best factor in hindsight": {
+              "clicks": 710,
+              "cost_per_click": 79.32363943661971,
+              "between": {
+                "clicks": [
+                  657.0,
+                  763.0
+                ],
+                "cost_per_click": [
+                  73.79830026485988,
+                  85.73882300599547
+                ]
+              }
+            }
+          },
+          "clicks_by_campaign": {
+            "1458": {
+              "fixed bid": 289,
+              "linear bid": 375,
+              "paced bid": 373,
+              "paced bid, corrected for the price": 377,
+              "paced bid, level stands still": 375,
+              "best factor in hindsight": 381
+            },
+            "3358": {
+              "fixed bid": 96,
+              "linear bid": 205,
+              "paced bid": 205,
+              "paced bid, corrected for the price": 209,
+              "paced bid, level stands still": 205,
+              "best factor in hindsight": 208
+            },
+            "3386": {
+              "fixed bid": 218,
+              "linear bid": 358,
+              "paced bid": 365,
+              "paced bid, corrected for the price": 364,
+              "paced bid, level stands still": 365,
+              "best factor in hindsight": 364
+            },
+            "3427": {
+              "fixed bid": 183,
+              "linear bid": 289,
+              "paced bid": 296,
+              "paced bid, corrected for the price": 297,
+              "paced bid, level stands still": 297,
+              "best factor in hindsight": 295
+            },
+            "3476": {
+              "fixed bid": 176,
+              "linear bid": 223,
+              "paced bid": 227,
+              "paced bid, corrected for the price": 224,
+              "paced bid, level stands still": 225,
+              "best factor in hindsight": 232
+            },
+            "2259": {
+              "fixed bid": 52,
+              "linear bid": 80,
+              "paced bid": 82,
+              "paced bid, corrected for the price": 77,
+              "paced bid, level stands still": 82,
+              "best factor in hindsight": 83
+            },
+            "2821": {
+              "fixed bid": 144,
+              "linear bid": 164,
+              "paced bid": 159,
+              "paced bid, corrected for the price": 159,
+              "paced bid, level stands still": 154,
+              "best factor in hindsight": 199
+            },
+            "2997": {
+              "fixed bid": 278,
+              "linear bid": 255,
+              "paced bid": 314,
+              "paced bid, corrected for the price": 314,
+              "paced bid, level stands still": 317,
+              "best factor in hindsight": 370
+            },
+            "2261": {
+              "fixed bid": 42,
+              "linear bid": 56,
+              "paced bid": 56,
+              "paced bid, corrected for the price": 53,
+              "paced bid, level stands still": 56,
+              "best factor in hindsight": 58
+            }
+          }
+        },
+        "1/8": {
+          "all": {
+            "fixed bid": {
+              "clicks": 459,
+              "cost_per_click": 77.69236165577342,
+              "between": {
+                "clicks": [
+                  416.0,
+                  502.0
+                ],
+                "cost_per_click": [
+                  71.08546641970885,
+                  85.76474405048076
+                ]
+              },
+              "spent": 0.8537505017704624,
+              "gap": 0.2858321518951852
+            },
+            "linear bid": {
+              "clicks": 919,
+              "cost_per_click": 37.080004352557125,
+              "expected_per_click": 1.1878455421983574,
+              "between": {
+                "clicks": [
+                  863.0,
+                  977.0
+                ],
+                "cost_per_click": [
+                  34.891899196504234,
+                  39.51297732018561
+                ],
+                "expected_per_click": [
+                  1.1167527011643346,
+                  1.2654328015325993
+                ]
+              },
+              "spent": 0.8158216966115002,
+              "gap": 0.14686820122362454,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.0021786492374727,
+                  "low": 0.8276535830281253,
+                  "high": 1.2014359423676009
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 990,
+              "cost_per_click": 37.00039393939394,
+              "expected_per_click": 1.1395843854873502,
+              "between": {
+                "clicks": [
+                  927.975,
+                  1052.0
+                ],
+                "cost_per_click": [
+                  34.83889854776976,
+                  39.45401963393251
+                ],
+                "expected_per_click": [
+                  1.0729388334730965,
+                  1.2139252879407183
+                ]
+              },
+              "spent": 0.8769634754219923,
+              "gap": 0.11944180198193838,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.1568627450980393,
+                  "low": 0.9742452935040953,
+                  "high": 1.3615647815190148
+                },
+                "linear bid": {
+                  "value": 0.07725788900979326,
+                  "low": 0.042546845433147185,
+                  "high": 0.11185682326621924
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 978,
+              "cost_per_click": 37.53705521472392,
+              "expected_per_click": 1.087270423580197,
+              "between": {
+                "clicks": [
+                  918.0,
+                  1041.0
+                ],
+                "cost_per_click": [
+                  35.29026154663122,
+                  39.96658167205409
+                ],
+                "expected_per_click": [
+                  1.0228501968100105,
+                  1.1583813973637396
+                ]
+              },
+              "spent": 0.8788990949168397,
+              "gap": 0.11880207170551474,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.130718954248366,
+                  "low": 0.9471517808355273,
+                  "high": 1.3470728714053533
+                },
+                "linear bid": {
+                  "value": 0.06420021762785637,
+                  "low": 0.02665153690993463,
+                  "high": 0.10137912386759705
+                },
+                "paced bid": {
+                  "value": -0.012121212121212121,
+                  "low": -0.0326101273651899,
+                  "high": 0.009355509355509356
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 997,
+              "cost_per_click": 36.970990972918756,
+              "expected_per_click": 1.3495896728390997,
+              "between": {
+                "clicks": [
+                  937.0,
+                  1060.0
+                ],
+                "cost_per_click": [
+                  34.77702067528095,
+                  39.30501715268754
+                ],
+                "expected_per_click": [
+                  1.269663424165655,
+                  1.4334371562199517
+                ]
+              },
+              "spent": 0.8824624064118815,
+              "gap": 0.11986535024052868
+            },
+            "best factor in hindsight": {
+              "clicks": 1067,
+              "cost_per_click": 37.4007900656045,
+              "between": {
+                "clicks": [
+                  1006.0,
+                  1130.0
+                ],
+                "cost_per_click": [
+                  35.30080444297082,
+                  39.66109357000993
+                ]
+              }
+            }
+          },
+          "June": {
+            "fixed bid": {
+              "clicks": 253,
+              "cost_per_click": 95.61955731225297,
+              "between": {
+                "clicks": [
+                  222.0,
+                  285.0
+                ],
+                "cost_per_click": [
+                  84.77879676573427,
+                  108.83340923423424
+                ]
+              },
+              "spent": 0.9827328623851183,
+              "gap": 0.3233028079046317
+            },
+            "linear bid": {
+              "clicks": 698,
+              "cost_per_click": 32.96638538681948,
+              "expected_per_click": 1.0633339744627774,
+              "between": {
+                "clicks": [
+                  649.975,
+                  750.0249999999999
+                ],
+                "cost_per_click": [
+                  30.691654744370272,
+                  35.4365812788906
+                ],
+                "expected_per_click": [
+                  0.9879398054273497,
+                  1.1418285167142765
+                ]
+              },
+              "spent": 0.9347489437732516,
+              "gap": 0.06808887125684482,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.7588932806324111,
+                  "low": 1.4516098940779971,
+                  "high": 2.1397379912663754
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 747,
+              "cost_per_click": 32.236026773761715,
+              "expected_per_click": 1.040801996498376,
+              "between": {
+                "clicks": [
+                  695.0,
+                  802.0
+                ],
+                "cost_per_click": [
+                  30.06069041272628,
+                  34.60402679763086
+                ],
+                "expected_per_click": [
+                  0.970278368697037,
+                  1.1176345938119472
+                ]
+              },
+              "spent": 0.978206036987766,
+              "gap": 0.02383558855036539,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.9525691699604744,
+                  "low": 1.6166702565726956,
+                  "high": 2.362949254068716
+                },
+                "linear bid": {
+                  "value": 0.07020057306590258,
+                  "low": 0.04040456175560966,
+                  "high": 0.099576257319638
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 741,
+              "cost_per_click": 32.505651821862344,
+              "expected_per_click": 1.0262924345110054,
+              "between": {
+                "clicks": [
+                  690.975,
+                  798.0
+                ],
+                "cost_per_click": [
+                  30.17715984312186,
+                  34.86547636309374
+                ],
+                "expected_per_click": [
+                  0.9518385617017877,
+                  1.1004708049336265
+                ]
+              },
+              "spent": 0.9784650469911178,
+              "gap": 0.022004445291493605,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.9288537549407114,
+                  "low": 1.597152907163508,
+                  "high": 2.3452914798206277
+                },
+                "linear bid": {
+                  "value": 0.06160458452722063,
+                  "low": 0.0261601603619342,
+                  "high": 0.0964498423326316
+                },
+                "paced bid": {
+                  "value": -0.008032128514056224,
+                  "low": -0.03093061758281509,
+                  "high": 0.013786110011871775
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 743,
+              "cost_per_click": 32.46211036339166,
+              "expected_per_click": 1.104955351321151,
+              "between": {
+                "clicks": [
+                  691.0,
+                  797.0
+                ],
+                "cost_per_click": [
+                  30.22226759723965,
+                  34.875754817251945
+                ],
+                "expected_per_click": [
+                  1.027921571918483,
+                  1.1861693930263049
+                ]
+              },
+              "spent": 0.9797917826732809,
+              "gap": 0.017633733743321167
+            },
+            "best factor in hindsight": {
+              "clicks": 758,
+              "cost_per_click": 32.43896437994723,
+              "between": {
+                "clicks": [
+                  707.0,
+                  813.0
+                ],
+                "cost_per_click": [
+                  30.248228542458147,
+                  34.79694233956923
+                ]
+              }
+            }
+          },
+          "October": {
+            "fixed bid": {
+              "clicks": 206,
+              "cost_per_click": 55.67498058252427,
+              "between": {
+                "clicks": [
+                  177.0,
+                  235.0
+                ],
+                "cost_per_click": [
+                  48.839609081196585,
+                  64.74477217514124
+                ]
+              },
+              "spent": 0.668641304185492,
+              "gap": 0.23899383188337708
+            },
+            "linear bid": {
+              "clicks": 221,
+              "cost_per_click": 50.072339366515834,
+              "expected_per_click": 1.5810992719695633,
+              "between": {
+                "clicks": [
+                  192.0,
+                  250.0
+                ],
+                "cost_per_click": [
+                  44.28658396144578,
+                  57.6911120343859
+                ],
+                "expected_per_click": [
+                  1.3964603828923219,
+                  1.822459051268894
+                ]
+              },
+              "spent": 0.6451431077859222,
+              "gap": 0.2453423636820992,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.07281553398058252,
+                  "low": -0.05983547925608012,
+                  "high": 0.23596070238834618
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 243,
+              "cost_per_click": 51.64641152263374,
+              "expected_per_click": 1.4432487664534612,
+              "between": {
+                "clicks": [
+                  214.0,
+                  273.0
+                ],
+                "cost_per_click": [
+                  45.88094734432234,
+                  58.60509911486633
+                ],
+                "expected_per_click": [
+                  1.2854166014078114,
+                  1.6372289797811395
+                ]
+              },
+              "spent": 0.7316650854438679,
+              "gap": 0.2389495687714046,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.1796116504854369,
+                  "low": 0.04504136789851075,
+                  "high": 0.3316601034016235
+                },
+                "linear bid": {
+                  "value": 0.09954751131221719,
+                  "low": 0.0,
+                  "high": 0.2075565103680179
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 237,
+              "cost_per_click": 53.268151898734175,
+              "expected_per_click": 1.2779231235813409,
+              "between": {
+                "clicks": [
+                  209.0,
+                  267.0
+                ],
+                "cost_per_click": [
+                  47.26827565577879,
+                  60.46826911632775
+                ],
+                "expected_per_click": [
+                  1.1328897100153965,
+                  1.4490701739737875
+                ]
+              },
+              "spent": 0.736006893165967,
+              "gap": 0.23979910472304114,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.15048543689320387,
+                  "low": 0.01350900900900901,
+                  "high": 0.312193362193362
+                },
+                "linear bid": {
+                  "value": 0.07239819004524888,
+                  "low": -0.025443157427281475,
+                  "high": 0.1797458332487463
+                },
+                "paced bid": {
+                  "value": -0.024691358024691357,
+                  "low": -0.072,
+                  "high": 0.022632218024824565
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 254,
+              "cost_per_click": 50.16035433070866,
+              "expected_per_click": 2.0651932196416016,
+              "between": {
+                "clicks": [
+                  225.0,
+                  286.0
+                ],
+                "cost_per_click": [
+                  44.63687884799411,
+                  56.64707933333332
+                ],
+                "expected_per_click": [
+                  1.8365004483096008,
+                  2.3340927996941194
+                ]
+              },
+              "spent": 0.7427800292609537,
+              "gap": 0.24765487086203808
+            },
+            "best factor in hindsight": {
+              "clicks": 309,
+              "cost_per_click": 49.57251779935275,
+              "between": {
+                "clicks": [
+                  274.0,
+                  345.0
+                ],
+                "cost_per_click": [
+                  44.43803384810159,
+                  55.741835948905106
+                ]
+              }
+            }
+          },
+          "clicks_by_campaign": {
+            "1458": {
+              "fixed bid": 77,
+              "linear bid": 152,
+              "paced bid": 163,
+              "paced bid, corrected for the price": 162,
+              "paced bid, level stands still": 164,
+              "best factor in hindsight": 164
+            },
+            "3358": {
+              "fixed bid": 20,
+              "linear bid": 138,
+              "paced bid": 145,
+              "paced bid, corrected for the price": 144,
+              "paced bid, level stands still": 145,
+              "best factor in hindsight": 146
+            },
+            "3386": {
+              "fixed bid": 65,
+              "linear bid": 183,
+              "paced bid": 207,
+              "paced bid, corrected for the price": 207,
+              "paced bid, level stands still": 207,
+              "best factor in hindsight": 210
+            },
+            "3427": {
+              "fixed bid": 44,
+              "linear bid": 128,
+              "paced bid": 141,
+              "paced bid, corrected for the price": 142,
+              "paced bid, level stands still": 141,
+              "best factor in hindsight": 144
+            },
+            "3476": {
+              "fixed bid": 47,
+              "linear bid": 97,
+              "paced bid": 91,
+              "paced bid, corrected for the price": 86,
+              "paced bid, level stands still": 86,
+              "best factor in hindsight": 94
+            },
+            "2259": {
+              "fixed bid": 19,
+              "linear bid": 31,
+              "paced bid": 28,
+              "paced bid, corrected for the price": 28,
+              "paced bid, level stands still": 28,
+              "best factor in hindsight": 33
+            },
+            "2821": {
+              "fixed bid": 44,
+              "linear bid": 68,
+              "paced bid": 68,
+              "paced bid, corrected for the price": 71,
+              "paced bid, level stands still": 69,
+              "best factor in hindsight": 81
+            },
+            "2997": {
+              "fixed bid": 125,
+              "linear bid": 97,
+              "paced bid": 123,
+              "paced bid, corrected for the price": 112,
+              "paced bid, level stands still": 133,
+              "best factor in hindsight": 162
+            },
+            "2261": {
+              "fixed bid": 18,
+              "linear bid": 25,
+              "paced bid": 24,
+              "paced bid, corrected for the price": 26,
+              "paced bid, level stands still": 24,
+              "best factor in hindsight": 33
+            }
+          }
+        },
+        "1/32": {
+          "all": {
+            "fixed bid": {
+              "clicks": 151,
+              "cost_per_click": 62.008476821192055,
+              "between": {
+                "clicks": [
+                  128.0,
+                  175.0
+                ],
+                "cost_per_click": [
+                  53.59264914285714,
+                  73.0952556640625
+                ]
+              },
+              "spent": 0.8966603489779095,
+              "gap": 0.2536783376649975
+            },
+            "linear bid": {
+              "clicks": 450,
+              "cost_per_click": 18.43066,
+              "expected_per_click": 1.2749473611617859,
+              "between": {
+                "clicks": [
+                  411.0,
+                  492.02499999999986
+                ],
+                "cost_per_click": [
+                  16.852829249521694,
+                  20.145736033024747
+                ],
+                "expected_per_click": [
+                  1.1655815476809313,
+                  1.3916301952043149
+                ]
+              },
+              "spent": 0.794242926877327,
+              "gap": 0.1660925035133715,
+              "more_than": {
+                "fixed bid": {
+                  "value": 1.9801324503311257,
+                  "low": 1.5766377547422608,
+                  "high": 2.4762175324675324
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 468,
+              "cost_per_click": 19.539771367521364,
+              "expected_per_click": 1.2605660286987257,
+              "between": {
+                "clicks": [
+                  427.0,
+                  512.0
+                ],
+                "cost_per_click": [
+                  17.853851168148392,
+                  21.400463345647655
+                ],
+                "expected_per_click": [
+                  1.1535850094670224,
+                  1.3787691455117164
+                ]
+              },
+              "spent": 0.8757200344161371,
+              "gap": 0.1250337518617867,
+              "more_than": {
+                "fixed bid": {
+                  "value": 2.0993377483443707,
+                  "low": 1.6841507177033492,
+                  "high": 2.635658914728682
+                },
+                "linear bid": {
+                  "value": 0.04,
+                  "low": -0.004535405071119357,
+                  "high": 0.08775981524249422
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 468,
+              "cost_per_click": 19.595818376068376,
+              "expected_per_click": 1.1602282961436021,
+              "between": {
+                "clicks": [
+                  427.0,
+                  512.0
+                ],
+                "cost_per_click": [
+                  17.941791604620228,
+                  21.446806359878437
+                ],
+                "expected_per_click": [
+                  1.0624033963998725,
+                  1.2715441012413182
+                ]
+              },
+              "spent": 0.8782319106981333,
+              "gap": 0.1269034117116792,
+              "more_than": {
+                "fixed bid": {
+                  "value": 2.0993377483443707,
+                  "low": 1.6746884681583476,
+                  "high": 2.6440294336810726
+                },
+                "linear bid": {
+                  "value": 0.04,
+                  "low": -0.010992682150811327,
+                  "high": 0.09234234234234234
+                },
+                "paced bid": {
+                  "value": 0.0,
+                  "low": -0.03017415183537264,
+                  "high": 0.032190571784577036
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 470,
+              "cost_per_click": 19.547580851063827,
+              "expected_per_click": 1.4677146322923915,
+              "between": {
+                "clicks": [
+                  429.0,
+                  514.0
+                ],
+                "cost_per_click": [
+                  17.86887037037037,
+                  21.36278319590436
+                ],
+                "expected_per_click": [
+                  1.3418878044161402,
+                  1.6040948773675494
+                ]
+              },
+              "spent": 0.8798139235147014,
+              "gap": 0.12716579000503553
+            },
+            "best factor in hindsight": {
+              "clicks": 504,
+              "cost_per_click": 19.75117857142857,
+              "between": {
+                "clicks": [
+                  461.975,
+                  550.0
+                ],
+                "cost_per_click": [
+                  18.091152666666666,
+                  21.547493654244303
+                ]
+              }
+            }
+          },
+          "June": {
+            "fixed bid": {
+              "clicks": 72,
+              "cost_per_click": 82.26322222222223,
+              "between": {
+                "clicks": [
+                  55.0,
+                  89.0
+                ],
+                "cost_per_click": [
+                  66.58043342696628,
+                  107.38022318181818
+                ]
+              },
+              "spent": 0.9624239757672179,
+              "gap": 0.26549619095914695
+            },
+            "linear bid": {
+              "clicks": 329,
+              "cost_per_click": 16.31708814589666,
+              "expected_per_click": 1.0802793180329173,
+              "between": {
+                "clicks": [
+                  296.0,
+                  365.0
+                ],
+                "cost_per_click": [
+                  14.720842430270682,
+                  18.12294742217226
+                ],
+                "expected_per_click": [
+                  0.974565441449444,
+                  1.1981581929313208
+                ]
+              },
+              "spent": 0.8723018188292971,
+              "gap": 0.11686999432201708,
+              "more_than": {
+                "fixed bid": {
+                  "value": 3.5694444444444446,
+                  "low": 2.6665697674418603,
+                  "high": 4.909090909090909
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 358,
+              "cost_per_click": 16.82667877094972,
+              "expected_per_click": 1.0775300591267856,
+              "between": {
+                "clicks": [
+                  322.975,
+                  398.0
+                ],
+                "cost_per_click": [
+                  15.139372544080604,
+                  18.698316891658013
+                ],
+                "expected_per_click": [
+                  0.9701270950923155,
+                  1.1950121835808256
+                ]
+              },
+              "spent": 0.9788353630498624,
+              "gap": 0.03173440616793359,
+              "more_than": {
+                "fixed bid": {
+                  "value": 3.9722222222222223,
+                  "low": 3.0,
+                  "high": 5.438631578947368
+                },
+                "linear bid": {
+                  "value": 0.08814589665653495,
+                  "low": 0.03734833971902938,
+                  "high": 0.1436959114674415
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 357,
+              "cost_per_click": 16.87912324929972,
+              "expected_per_click": 1.069214980759927,
+              "between": {
+                "clicks": [
+                  322.0,
+                  394.0
+                ],
+                "cost_per_click": [
+                  15.28669225888325,
+                  18.749516640625
+                ],
+                "expected_per_click": [
+                  0.9707336209213628,
+                  1.1853001825026068
+                ]
+              },
+              "spent": 0.9791434452119422,
+              "gap": 0.03312809061811713,
+              "more_than": {
+                "fixed bid": {
+                  "value": 3.9583333333333335,
+                  "low": 2.9747823033707865,
+                  "high": 5.481481481481482
+                },
+                "linear bid": {
+                  "value": 0.0851063829787234,
+                  "low": 0.027697015483467258,
+                  "high": 0.15029354739340786
+                },
+                "paced bid": {
+                  "value": -0.002793296089385475,
+                  "low": -0.03685695638820639,
+                  "high": 0.032520325203252036
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 360,
+              "cost_per_click": 16.750566666666664,
+              "expected_per_click": 1.1278295003547683,
+              "between": {
+                "clicks": [
+                  324.0,
+                  400.0
+                ],
+                "cost_per_click": [
+                  15.065698819962687,
+                  18.585467340557273
+                ],
+                "expected_per_click": [
+                  1.0174204634623163,
+                  1.248606049463505
+                ]
+              },
+              "spent": 0.9798514167204767,
+              "gap": 0.028119951335144344
+            },
+            "best factor in hindsight": {
+              "clicks": 362,
+              "cost_per_click": 16.923743093922653,
+              "between": {
+                "clicks": [
+                  327.0,
+                  402.0
+                ],
+                "cost_per_click": [
+                  15.234738834975309,
+                  18.749240497898196
+                ]
+              }
+            }
+          },
+          "October": {
+            "fixed bid": {
+              "clicks": 79,
+              "cost_per_click": 43.54845569620253,
+              "between": {
+                "clicks": [
+                  61.0,
+                  97.0
+                ],
+                "cost_per_click": [
+                  35.46905592783505,
+                  56.293986885245886
+                ]
+              },
+              "spent": 0.8022795970112476,
+              "gap": 0.23890602104731062
+            },
+            "linear bid": {
+              "clicks": 121,
+              "cost_per_click": 24.177479338842975,
+              "expected_per_click": 1.804251379255986,
+              "between": {
+                "clicks": [
+                  100.0,
+                  143.0
+                ],
+                "cost_per_click": [
+                  20.473469755244754,
+                  29.401423848484846
+                ],
+                "expected_per_click": [
+                  1.5275856330636384,
+                  2.193024064599212
+                ]
+              },
+              "spent": 0.6822166095984102,
+              "gap": 0.22762064000256446,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.5316455696202531,
+                  "low": 0.2856766917293233,
+                  "high": 0.8688702779757661
+                }
+              }
+            },
+            "paced bid": {
+              "clicks": 110,
+              "cost_per_click": 28.369654545454544,
+              "expected_per_click": 1.856264911487382,
+              "between": {
+                "clicks": [
+                  89.0,
+                  131.0
+                ],
+                "cost_per_click": [
+                  23.77688961832061,
+                  35.035361647727264
+                ],
+                "expected_per_click": [
+                  1.5564825262433089,
+                  2.302546445542014
+                ]
+              },
+              "spent": 0.7277339404174004,
+              "gap": 0.24165793397910307,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.3924050632911392,
+                  "low": 0.17017822602928986,
+                  "high": 0.6858128078817729
+                },
+                "linear bid": {
+                  "value": -0.09090909090909091,
+                  "low": -0.17830875401777274,
+                  "high": 0.0
+                }
+              }
+            },
+            "paced bid, corrected for the price": {
+              "clicks": 111,
+              "cost_per_click": 28.3332972972973,
+              "expected_per_click": 1.4529467969721763,
+              "between": {
+                "clicks": [
+                  91.0,
+                  133.0
+                ],
+                "cost_per_click": [
+                  23.563521641791045,
+                  34.59376230590062
+                ],
+                "expected_per_click": [
+                  1.2090187685833627,
+                  1.7735900688266273
+                ]
+              },
+              "spent": 0.7334085946113236,
+              "gap": 0.2441225630786318,
+              "more_than": {
+                "fixed bid": {
+                  "value": 0.4050632911392405,
+                  "low": 0.18477469396369775,
+                  "high": 0.7246376811594203
+                },
+                "linear bid": {
+                  "value": -0.08264462809917356,
+                  "low": -0.1724137931034483,
+                  "high": 0.014933918195283079
+                },
+                "paced bid": {
+                  "value": 0.00909090909090909,
+                  "low": -0.050858322468491965,
+                  "high": 0.07964601769911504
+                }
+              }
+            },
+            "paced bid, level stands still": {
+              "clicks": 110,
+              "cost_per_click": 28.701445454545457,
+              "expected_per_click": 2.5800659731791544,
+              "between": {
+                "clicks": [
+                  90.0,
+                  130.0
+                ],
+                "cost_per_click": [
+                  24.169988167938932,
+                  35.18318328339575
+                ],
+                "expected_per_click": [
+                  2.1718313939152107,
+                  3.1614785336449613
+                ]
+              },
+              "spent": 0.7362449889139737,
+              "gap": 0.2509730883423995
+            },
+            "best factor in hindsight": {
+              "clicks": 142,
+              "cost_per_click": 26.959147887323944,
+              "between": {
+                "clicks": [
+                  119.0,
+                  166.0
+                ],
+                "cost_per_click": [
+                  23.019520359281437,
+                  32.20563025210083
+                ]
+              }
+            }
+          },
+          "clicks_by_campaign": {
+            "1458": {
+              "fixed bid": 27,
+              "linear bid": 65,
+              "paced bid": 66,
+              "paced bid, corrected for the price": 69,
+              "paced bid, level stands still": 66,
+              "best factor in hindsight": 71
+            },
+            "3358": {
+              "fixed bid": 7,
+              "linear bid": 75,
+              "paced bid": 84,
+              "paced bid, corrected for the price": 81,
+              "paced bid, level stands still": 85,
+              "best factor in hindsight": 87
+            },
+            "3386": {
+              "fixed bid": 19,
+              "linear bid": 109,
+              "paced bid": 112,
+              "paced bid, corrected for the price": 113,
+              "paced bid, level stands still": 111,
+              "best factor in hindsight": 109
+            },
+            "3427": {
+              "fixed bid": 7,
+              "linear bid": 55,
+              "paced bid": 65,
+              "paced bid, corrected for the price": 64,
+              "paced bid, level stands still": 67,
+              "best factor in hindsight": 63
+            },
+            "3476": {
+              "fixed bid": 12,
+              "linear bid": 25,
+              "paced bid": 31,
+              "paced bid, corrected for the price": 30,
+              "paced bid, level stands still": 31,
+              "best factor in hindsight": 32
+            },
+            "2259": {
+              "fixed bid": 8,
+              "linear bid": 14,
+              "paced bid": 11,
+              "paced bid, corrected for the price": 13,
+              "paced bid, level stands still": 11,
+              "best factor in hindsight": 18
+            },
+            "2821": {
+              "fixed bid": 20,
+              "linear bid": 35,
+              "paced bid": 34,
+              "paced bid, corrected for the price": 34,
+              "paced bid, level stands still": 36,
+              "best factor in hindsight": 38
+            },
+            "2997": {
+              "fixed bid": 44,
+              "linear bid": 62,
+              "paced bid": 55,
+              "paced bid, corrected for the price": 55,
+              "paced bid, level stands still": 53,
+              "best factor in hindsight": 71
+            },
+            "2261": {
+              "fixed bid": 7,
+              "linear bid": 10,
+              "paced bid": 10,
+              "paced bid, corrected for the price": 9,
+              "paced bid, level stands still": 10,
+              "best factor in hindsight": 15
+            }
+          }
+        }
+      }
+    },
+    "fixed_bid_by_the_published_rules": {
+      "1/2": {
+        "all": 1620,
+        "June": 1024,
+        "October": 596,
+        "published": {
+          "all": 1909,
+          "June": 1164,
+          "October": 745
+        }
+      },
+      "1/8": {
+        "all": 486,
+        "June": 252,
+        "October": 234,
+        "published": {
+          "all": 628,
+          "June": 328,
+          "October": 300
+        }
+      },
+      "1/32": {
+        "all": 152,
+        "June": 77,
+        "October": 75,
+        "published": {
+          "all": 242,
+          "June": 110,
+          "October": 132
+        }
+      }
+    }
+  }
+}

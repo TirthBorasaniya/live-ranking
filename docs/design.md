@@ -179,6 +179,8 @@ click model gets and which days it may learn from. Models for the Bluesky feed w
 | `bidder` | Bids for one request at a time and keeps the state of a campaign |
 | `bidding` | Compares ways to bid on days before the test days |
 | `service` | Answers bid requests, and takes notice of wins and clicks |
+| `speed` | Plays the ad exchange and measures how long the service takes |
+| `final` | The [test](ads-test.md) on the last days, and its rehearsal on earlier ones |
 
 - **The first factor** is the one that would have spent the budget on the days before.
 - **The pace** compares the share of the money that is left with the share of the requests that is still to come, a

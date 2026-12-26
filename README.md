@@ -57,8 +57,8 @@ alarm arrives.
 ## Ads module
 
 `ad_bidding` predicts clicks and spends a budget on ads, tested offline on public auction logs. It shares the feature
-definitions, the learning code and the web server with the Bluesky ranking. The click model and the way to bid are
-chosen. The test on the last days is still to come.
+definitions, the learning code and the web server with the Bluesky ranking. The click model and the way to bid were
+chosen on earlier days and tested once on the last ones.
 
 | Command | Purpose |
 |---|---|
@@ -68,9 +68,11 @@ chosen. The test on the last days is still to come.
 | `compare` | Compare four kinds of click models on days before the test days, and choose one |
 | `strategies` | Compare four ways to bid on the same days, and choose one |
 | `speed` | Measure how long a bid takes, from the request to the answer, at rising load |
+| `rehearse` | Do the final test on the last training days |
+| `test` | The final test on the last days of the logs. It ran once and refuses to run again. |
 
-[docs/ads-protocol.md](docs/ads-protocol.md) says what the test on the last days will do. It was fixed before any of
-them was read.
+[docs/ads-protocol.md](docs/ads-protocol.md) says what the test on the last days does. It was fixed before any of them
+was read. [docs/ads-test.md](docs/ads-test.md) has all of its results.
 
 [docs/ad-logs.md](docs/ad-logs.md) describes the data, its terms, and why the user tags are not used.
 
@@ -120,6 +122,36 @@ the same ads, all with the same budget. It is a share of what the campaigns usua
 A linear bid is the chance of a click times a factor. A paced bid changes this factor with the money that is left. With
 1/8 of the usual cost, it buys 131% more clicks than the fixed bid (116% to 148%) and 5% more than the linear one (3% to
 7%). Correcting bids for the error of the model on cheap ads did not buy more.
+
+**The test on the last days confirms this choice.** It ran [once](results/ad-test.json), on 4.1 million ads with 2,993
+clicks, and nothing was changed afterwards.
+
+| Budget | Fixed bid | Linear bid | Paced bid (used) |
+|---|---|---|---|
+| 1/2 | 1,478 clicks | 2,005 | **2,077** |
+| 1/8 | 459 clicks | 919 | **990** |
+| 1/32 | 151 clicks | 450 | **468** |
+
+With 1/8 of the usual cost, the linear bid buys 100% more clicks than the fixed bid (83% to 120%), and the paced bid 8%
+more than the linear one (4% to 11%). The model predicted 0.4% too many clicks in June and 6.7% in October. The goal was
+10%.
+
+Not everything is settled. In October, with two or three days to learn from, the paced bid buys 18% more than the fixed
+one, against 195% in June. With the smallest budget, the gain from the pace could be chance. And by the rules of a
+[published benchmark](https://arxiv.org/abs/1407.7073), our fixed bid buys 15% to 37% fewer clicks than it reports.
+[What stays open](docs/ads-test.md#what-stays-open) says more.
+
+**A bid takes a fraction of a millisecond.** [Measured](results/bid-speed.json) from the request to the answer, over
+HTTP on one idle Mac with 10 cores, while wins and clicks came in. The goal is 5 ms for 99% of the requests.
+
+| Requests per second | Half within | 99% within | 99.9% within |
+|---|---|---|---|
+| 1,000 | 0.12 ms | 0.30 ms | 52 ms |
+| 14,000 | 0.25 ms | 2.4 ms | 3.8 ms |
+
+14,000 requests per second was the highest rate that met the goal. The last column of the first row comes from a pause
+of 69 ms. Without the network, 99% of the bids take 0.02 ms. On a busy machine requests wait longer. If the sender of
+the requests falls behind itself, the command reports nothing.
 
 ## Data and privacy
 
