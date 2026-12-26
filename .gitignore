@@ -17,6 +17,9 @@ __pycache__/
 .hypothesis/
 dist/
 
+# Java
+/streaming/target/
+
 # Terraform
 .terraform/
 *.tfstate

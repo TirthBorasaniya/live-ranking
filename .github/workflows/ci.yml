@@ -21,6 +21,11 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
       - run: uv sync --locked
       - run: uv run ruff format --check
       - run: uv run ruff check
@@ -30,6 +35,7 @@ jobs:
       - run: terraform -chdir=infra validate
       - run: terraform -chdir=infra test
       - run: shellcheck -x infra/*.sh
+      - run: mvn -B -ntp -f streaming package
       # Includes building everything in a simulated AWS and tearing it down again.
       - run: uv run pytest
 
