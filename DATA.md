@@ -41,8 +41,17 @@ What the code does about it:
 | Protect readers | The reading history has codes instead of account ids. Only the holder of a key can link them. `forget` removes one reader. |
 | Inform | The feed links to a privacy notice with a contact |
 
+Vectors of posts and models that learned from likes come from the same data. `bluesky-ranker` keeps them in the same
+private folder, and they are deleted with it.
+
 What it leaves to the operator: a contact address by email, because the notice names a Bluesky account only, answers to
 people who ask about their data, and a legal basis for storing it.
+
+## Text model
+
+`bluesky-ranker describe` downloads
+[potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M), which is under the MIT license, in
+a fixed version, and checks its checksum. The repository does not contain it.
 
 ## Test data
 

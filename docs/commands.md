@@ -36,7 +36,22 @@ These need the optional packages: `uv sync --extra models`. The logs are in the 
 | `rehearse` | Do the final test on the last training days |
 | `test` | The final test on the last days of the logs. It ran once and refuses to run again. |
 
+## bluesky-ranker
+
+These compare ways to order Bluesky posts for one reader, by the [protocol](ranker-protocol.md). They need the optional
+packages and the hours from 7 to 10 December 2026 in `LIVE_RANKING_DATA_DIR` (`live-ranking backfill --hour ...`). What
+they learn stays in the folder `ranker` next to these hours.
+
+| Command | Purpose |
+|---|---|
+| `describe` | Download the text model (531 MB) and describe the posts of the open days by it |
+| `shared-likes` | Choose how to follow people who liked the same posts, and measure what a longer memory brings |
+| `known-authors` | Choose how to show new posts of authors whom the reader liked |
+| `towers` | Teach the two towers and choose their settings |
+| `ranker` | Teach the ranker, choose its model, and compare all methods |
+| `freshness` | Compare counters from the Flink job with hourly ones. Needs Java. |
+
 ## Results files
 
-`--write results/NAME.json` keeps the result of an `ad-bidding` command, or of `live-ranking parity`. This only works
-from committed code, and the file names the commit.
+`--write results/NAME.json` keeps the result of an `ad-bidding` or `bluesky-ranker` command, or of
+`live-ranking parity`. This only works from committed code, and the file names the commit.

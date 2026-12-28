@@ -1,9 +1,10 @@
 """The rules for the ranker: the days, what one day of history covers, and whether the text says the same."""
 
 import inspect
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import duckdb
 import pytest
@@ -11,8 +12,12 @@ import pytest
 from live_ranking.events import to_us
 from live_ranking.feed.popular import HALF_LIFE, MIN_LIKERS
 from live_ranking.learning.measures import GROUPS, interval
+from live_ranking.ranking import towers
+from live_ranking.ranking.choose import FRESH_PERCENT, OTHERS, TEACHERS_PERCENT
 from live_ranking.ranking.events import COUNTERS, DEFINITIONS, load
-from live_ranking.ranking.methods import CHOICES, LENGTH, SharedLikes
+from live_ranking.ranking.freshness import LATE_US
+from live_ranking.ranking.methods import AUTHOR_CHOICES, CHOICES, LENGTH, KnownAuthors, SharedLikes
+from live_ranking.ranking.models import KINDS
 from live_ranking.ranking.protocol import (
     CASE_HOURS,
     DAY,
@@ -29,8 +34,12 @@ from live_ranking.ranking.protocol import (
     TEST_DAY,
     Sealed,
 )
+from live_ranking.ranking.ranker import COUNTER_NAMES, EACH, FACTS, NUMBERS
 from live_ranking.storage.store import HOUR, Store
 from tests.memory import MemoryStore
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 DAYS = [HISTORY_DAY, *LEARNING_DAYS, SETTINGS_DAY, TEST_DAY]
 TEXT = (Path(__file__).parents[1] / "docs" / "ranker-protocol.md").read_text()
@@ -92,18 +101,55 @@ def test_the_text_names_the_rules() -> None:
     assert f"fewer than {MANY_LIKES}, or {MANY_LIKES} and more" in LINES
     half_life = f"{HALF_LIFE.total_seconds() / 3600:g}"
     assert f"half of its weight every {half_life} hours, and a post needs {MIN_LIKERS} likes" in LINES
-    assert f"If this finds fewer than {LENGTH} posts, popular ones follow." in LINES
+    assert f"If a method finds fewer than {LENGTH} posts, popular ones follow." in LINES
     assert f"**NDCG at {SEEN_FIRST}** decides." in LINES
     assert f"**Recall at {FOUND_AMONG}** is reported next to it" in LINES
     rounds = inspect.signature(interval).parameters["rounds"].default
     assert f"Readers are drawn again {rounds:,} times in {GROUPS:,} groups" in LINES
 
 
-def test_the_text_names_the_settings_to_choose_from() -> None:
-    first, rows = asdict(SharedLikes()), []
-    for name, values in CHOICES.items():
+@pytest.mark.parametrize(
+    ("method", "start", "choices"),
+    [
+        ("Known authors", KnownAuthors(), AUTHOR_CHOICES),
+        ("People who liked the same posts", SharedLikes(), CHOICES),
+        ("Two towers", towers.Settings(), towers.CHOICES),
+    ],
+)
+def test_the_text_names_the_settings_to_choose_from(
+    method: str, start: "DataclassInstance", choices: Mapping[str, Sequence[float]]
+) -> None:
+    first, rows = asdict(start), []
+    for name, values in choices.items():
         assert first[name] in values
         rows.append(", ".join(f"**{value:g}**" if value == first[name] else f"{value:g}" for value in values))
-    table = TEXT[TEXT.index("| Setting | Values |") :].split("\n\n")[0].splitlines()[2:]
+    text = TEXT[TEXT.index(f"**{method}.**") :]
+    table = text[text.index("| Setting | Values |") :].split("\n\n")[0].splitlines()[2:]
     assert [row.split(" | ")[1].removesuffix(" |").removesuffix(" hours") for row in table] == rows
-    assert set(first) - set(CHOICES) == {"likers", "look_back_h"}
+
+
+def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:
+    assert f"The networks learn from {TEACHERS_PERCENT}% of the readers on both learning days" in LINES
+    assert f"Takes the first {EACH} posts of each method above" in LINES
+    counters = len(COUNTER_NAMES)
+    assert f"knows {len(NUMBERS)} numbers about each post: the {counters} counters" in LINES
+    assert f"from the right answers among its posts and {OTHERS} others per case" in LINES
+    assert f"answers for {LATE_US // 1_000_000} seconds before the case" in LINES
+    assert f"is measured for {FRESH_PERCENT}% of the readers" in LINES
+
+
+def test_the_text_names_the_models() -> None:
+    regression, boosted, networks = KINDS
+    assert [kind.name for kind in KINDS] == ["logistic regression", "boosted trees", "neural network"]
+    assert {each.shrinkage for each in regression.settings} == {2, 8}
+    assert {len(each.facts) - len(FACTS) for each in regression.settings} == {0, 5}
+    assert "With and without five pairs of numbers; shrinkage 2 or 8" in LINES
+    assert {(each.leaves, each.rounds) for each in boosted.settings} == {
+        (15, 200),
+        (15, 400),
+        (63, 200),
+        (63, 400),
+    }
+    assert "15 or 63 leaves; 200 or 400 trees" in LINES
+    assert [(each.pairs, each.layers) for each in networks.settings] == [(True, ()), (False, (32,))]
+    assert "Products of vectors, or a hidden layer of 32" in LINES

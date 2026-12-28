@@ -1,8 +1,7 @@
 # Protocol for the Bluesky ranker
 
-This says how rankings for Bluesky readers are compared, and what has been decided for it. It is committed before any
-post or like of these days is read. So far, only the number of their events is known. The last day is a sealed test. It
-is opened once.
+This says how rankings for Bluesky readers are compared, and what has been decided for it. Each part was committed
+before the settings day was used for it. The last day is a sealed test. It is opened once.
 
 **Questions**, in this order:
 
@@ -76,17 +75,30 @@ From simple to complex:
 | Method | How |
 |---|---|
 | Popular | The score of today's feed: each like loses half of its weight every 3 hours, and a post needs 5 likes |
+| Known authors | New posts by the authors whose posts the reader liked in the last day |
 | People who liked the same posts | Looks up the reader's last likes and who else liked these posts, and adds up what these people liked |
-| Ranker | Takes the posts that several methods find, and orders them by counters, age and the scores of the methods |
+| Two towers | One network turns a post into a vector, and another one the reader. The product of both says how they fit. |
+| Ranker | Takes the first 200 posts of each method above, and orders them by counters, age and what the methods say |
 
 All of them know what an hourly job had stored by then. An hour is stored 10 minutes after its end, so they are 10 to 70
-minutes behind. Popular leaves out the limit of two posts per author of today's feed, and so do the others.
+minutes behind. Popular leaves out the limit of two posts per author of today's feed, and so do the others. If a method
+finds fewer than 500 posts, popular ones follow.
+
+Settings start with the values in bold and are tried in the order of the tables, one after the other. The value with the
+highest NDCG on Thursday stays. The values to choose from come from trials on the two learning days.
+
+**Known authors.** A post counts n to a power if the reader liked n posts of its author. This is multiplied by one plus
+the likes of the post, to another power, and gets smaller with the age of the post.
+
+| Setting | Values |
+|---|---|
+| Power for the likes that the author got from the reader | 0, **0.5**, 1 |
+| Power for the likes of the post | 0, **0.25**, 0.5 |
+| A post loses half of its weight in | 0.5, 1, **2**, 4 hours |
 
 **People who liked the same posts.** A person gets 1/n for every shared post, if n people liked it. The sum is divided
 by the number of likes that the person gave in the last day. Both numbers may be taken to a power. The people with the
-highest sums are kept, and each adds their sum to every post that they liked, less for older likes. If this finds fewer
-than 500 posts, popular ones follow. Settings start with the values in bold and are tried in this order, one after the
-other. The value with the highest NDCG on Thursday stays.
+highest sums are kept, and each adds their sum to every post that they liked, less for older likes.
 
 | Setting | Values |
 |---|---|
@@ -94,10 +106,38 @@ other. The value with the highest NDCG on Thursday stays.
 | Power for the likers of a post | 0, 0.5, **1** |
 | Power for the likes of a person | 0, **0.5**, 1 |
 | People | 50, **200**, 1000 |
-| A like loses half of its weight in | 3, **6**, 24 hours |
+| A like loses half of its weight in | 0.5, 1, 2, 3, **6**, 24 hours |
 
-**The ranker** and the other methods that find posts for it are not built yet. This page will list their settings before
-Thursday is used to choose from them.
+The first list ended at 3 hours, and Thursday chose that. On Wednesday, a day to learn from, shorter times were better
+still, and larger values of the other settings were not. The three shorter times were added for this reason, and
+Thursday was run again. Without them, a ranker would have been compared with something weaker than it had to be.
+
+**Two towers.** A post is described by its text, author, language and media, and by its age and its likes at the end of
+the last stored hour, but never by its number. The text becomes a vector with a
+[small model for 101 languages](https://huggingface.co/minishlab/potion-multilingual-128M). A reader is described by the
+posts that the reader liked last. The networks learn from 20% of the readers on both learning days: they have to tell a
+right answer from thousands of other posts of the same hour. Popular posts are drawn more often as others, which is
+corrected for.
+
+| Setting | Values |
+|---|---|
+| Length of a learning step | 0.005, **0.01** |
+| How often the networks see every case | 4, **8**, 16 |
+| Length of the vectors | **64**, 128 |
+| Last likes of the reader | 10, **30**, 100 |
+
+**The ranker** knows 22 numbers about each post: the 15 counters, the age, the place on the list of each method, and the
+scores of the shared likes and the towers. It learns on Wednesday, from the right answers among its posts and 30 others
+per case, which stand for all others. Its towers learned on Tuesday only, because scores for likes that they had
+already seen would look better than they are. It keeps these towers on later days.
+
+Three kinds of models learn. For each kind, the setting with the highest NDCG on Thursday stays.
+
+| Model | Settings |
+|---|---|
+| Logistic regression, on steps of these numbers | With and without five pairs of numbers; shrinkage 2 or 8 |
+| Boosted trees | 15 or 63 leaves; 200 or 400 trees |
+| Neural network, on the same steps | Products of vectors, or a hidden layer of 32 |
 
 ## Measures
 
@@ -114,14 +154,20 @@ does not include zero. Readers with few and with many likes are also reported on
 
 ## Seconds against hours
 
-The same ranker is learned twice, from the same cases and the same posts, and each side learns from its own counters:
+The chosen ranker learns three times, from the same cases on Wednesday. Each one learns from what it would know live:
 
-- **Fresh:** the Flink job gets the events up to a minute late and in random order, and answers for 60 seconds before
-  the case.
-- **Hourly:** the shared SQL answers for the end of the last stored hour.
+| Ranker | Posts and scores of the methods | Counters |
+|---|---|---|
+| Hourly | Last stored hour | Last stored hour, from the shared SQL |
+| **Fresh counters** | Last stored hour | One minute before the case, from the Flink job |
+| Everything fresh | Shared likes and known authors one minute before the case | One minute before the case, from the Flink job |
 
-The gain is also shown by the age of the liked post. In a second comparison, posts that were written after the stored
-hour are taken away from the hourly side, as a reader would notice it.
+The first two order the same posts, and only their counters differ. This answers the question. The third also finds posts
+that are too new for an hourly job, as a reader would notice it.
+
+The Flink job gets each event and request up to a minute late and in random order. It therefore answers for 60 seconds
+before the case. The gain is also shown by the age of the liked post. Fresh counters differ for every case, so this part
+is measured for 1% of the readers.
 
 ## Before the test day is opened
 

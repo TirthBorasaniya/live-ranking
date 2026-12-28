@@ -177,14 +177,24 @@ it yet.
 |---|---|
 | `events` | Loads stored hours into posts, likes and reposts, and into the events that both feature engines read |
 | `cases` | Describes a reader at a moment, and finds what this reader liked next |
-| `methods` | Orders the posts that a case offers, by popularity or by the likes of people with the same likes |
-| `compare` | Measures these orders by recall and NDCG |
+| `methods` | Finds and orders the posts that a case offers: by popularity, by known authors, or by people with the same likes |
+| `text`, `descriptions` | Turn the text of posts into vectors, once for each day |
+| `towers` | Two networks that turn posts and readers into vectors. The product says how they fit. |
+| `ranker` | Puts together what the methods find, adds the counters, and orders everything by a model |
+| `freshness` | Compares counters from the Flink job with hourly ones |
+| `choose`, `compare` | Choose the settings of each method, and measure the orders by recall and NDCG |
 
 - **Every row stands for a period,** from the moment that something was seen until it was deleted or undone. A case
   takes the rows that stand at its moment. Later events only end or add periods, so they change nothing about it.
 - **A test proves this.** It replaces everything after a case by other events and requires the same posts, in the same
   order, with the same counters.
 - **Numbers take the place of account ids and keys.** Two days of likes then fit into memory.
+- **A model never learns from scores that know the answers.** The ranker reads scores of the two towers. These would look
+  better than they are for likes that the towers learned from, so the ranker learns on the day after.
+- **The towers look at every post.** One hour offers more than a million posts and has thousands of readers. A sample of
+  the scores says how high a score has to be, and only the posts above it are sorted. The result is the same as after
+  sorting all of them.
+- **What the models learn is as private as the posts.** It lies next to the collected data and is deleted with it.
 
 ## Bids
 

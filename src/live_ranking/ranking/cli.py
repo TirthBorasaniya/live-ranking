@@ -3,24 +3,38 @@
 import argparse
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Final
 
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable
-from live_ranking.ranking import choose
-from live_ranking.ranking.protocol import Sealed
+from live_ranking.features import stream
+from live_ranking.ranking import choose, text
+from live_ranking.ranking.descriptions import describe
+from live_ranking.ranking.protocol import HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY, Sealed
 from live_ranking.storage.store import Store
 
+type Command = Callable[[Store, argparse.Namespace], dict[str, Any]]
+
 DATA_VARIABLE: Final = "LIVE_RANKING_DATA_DIR"
+# Descriptions and models lie next to the collected data. They come from it and are as private.
+FOLDER: Final = "ranker"
 
 
 class Usage(Exception):
     """The command lacks something that it needs."""
 
 
-EXPECTED: Final = (Usage, Sealed, HourUnavailable, results.NotReproducible)
+EXPECTED: Final = (
+    Usage,
+    Sealed,
+    HourUnavailable,
+    results.NotReproducible,
+    text.ModelProblem,
+    stream.JobFailed,
+    FileNotFoundError,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -45,8 +59,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _shared_likes(store: Store, _options: argparse.Namespace) -> dict[str, Any]:
-    return choose.shared_likes(store)
+def _describe(store: Store, options: argparse.Namespace) -> dict[str, Any]:
+    folder = options.data_dir / FOLDER
+    size = text.fetch(folder / "text-model")
+    model = text.TextModel(folder / "text-model")
+    days = (HISTORY_DAY, *LEARNING_DAYS, SETTINGS_DAY)
+    described = {f"{day:%Y-%m-%d}": describe(store, folder / choose.DESCRIBED, model, day) for day in days}
+    return {"bytes_of_the_text_model": size, "described_posts": described}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -57,8 +76,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--write", type=Path, metavar="FILE", help="also write the result to this file")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, run, text in (
-        ("shared-likes", _shared_likes, "choose how to follow people who liked the same posts (1 hour)"),
+    for name, run, about in (
+        ("describe", _describe, "download the text model (531 MB) and describe the posts of the open days"),
+        ("shared-likes", _of_store(choose.shared_likes), "choose how to follow people with the same likes"),
+        ("known-authors", _of_store(choose.known_authors), "choose how to show posts of known authors"),
+        ("towers", _of_folder(choose.two_towers), "teach the two towers and choose their settings"),
+        ("ranker", _of_folder(choose.second_step), "choose the model of the ranker and compare all methods"),
+        ("freshness", _of_folder(choose.freshness), "compare fresh with hourly counters (needs Java)"),
     ):
-        commands.add_parser(name, help=text, description=text).set_defaults(run=run)
+        commands.add_parser(name, help=about, description=about).set_defaults(run=run)
     return parser
+
+
+def _of_store(run: Callable[[Store], dict[str, Any]]) -> Command:
+    return lambda store, _: run(store)
+
+
+def _of_folder(run: Callable[[Store, Path], dict[str, Any]]) -> Command:
+    return lambda store, options: run(store, options.data_dir / FOLDER)

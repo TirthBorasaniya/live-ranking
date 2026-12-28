@@ -326,3 +326,33 @@
 - **Alternatives.** Measures on samples do not always
   [keep the order of the methods](https://doi.org/10.1145/3394486.3403226).
 - **Consequences.** The numbers are lower than those of papers that use samples, and cannot be compared with them.
+
+## 33. Describe posts by a table of word vectors
+
+- **Context.** A new post has no likes yet, so its text has to say whom it may interest. One day has 1.7 million posts
+  that may be offered, in many languages.
+- **Decision.** [A table with a vector for each of 500,000 tokens](https://huggingface.co/minishlab/potion-multilingual-128M).
+  The text gets the average, which is turned to the 128 directions with the largest differences and stored in one byte
+  per number. A day takes half a minute on a laptop.
+- **Alternatives.** Language models know the order of the words, but would need hours for each day. Learning words from
+  the likes alone needs more than two days of them.
+- **Consequences.** Posts in different languages about the same thing get similar vectors. Irony and negations are lost.
+
+## 34. Let the ranker learn on the day after the towers
+
+- **Context.** The ranker reads the scores of the two towers. For likes that the towers learned from, these scores are
+  better than they will be on any later day.
+- **Decision.** The towers learn on the first learning day and the ranker on the second. The ranker keeps these towers.
+- **Alternatives.** Towers of the second day could score the first, but they would know the future of its cases.
+  Teaching both on the same likes makes the ranker trust the towers too much.
+- **Consequences.** The ranker has one day to learn from. The towers that are measured on their own learn on both days.
+
+## 35. Tell the Flink job only what somebody asks for
+
+- **Context.** For each account and post in the events, the job keeps totals of the last day. Two days of Bluesky have
+  40 million likes between a million readers and three million posts.
+- **Decision.** Before a replay, keys that no request names are left out of the events.
+- **Alternatives.** The job could keep its totals on disk, which is slower and helps only when they do not fit into
+  memory.
+- **Consequences.** A replay of a day runs on a laptop. A live job does not know what will be asked, so it needs
+  room for all keys.
