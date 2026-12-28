@@ -11,7 +11,7 @@ from live_ranking.learning import trees
 from live_ranking.learning.kinds import Kind
 from live_ranking.ranking import cases, freshness
 from live_ranking.ranking.events import COUNTERS
-from live_ranking.ranking.freshness import COUNTERS_FRESH, EVERYTHING, FRESH, HOURLY, SIDES
+from live_ranking.ranking.freshness import COUNTERS_FRESH, EVERYTHING, HOURLY, SIDES
 from live_ranking.ranking.methods import KnownAuthors, Method, SharedLikes
 from live_ranking.ranking.ranker import AUTHORS, COUNTER_NAMES, NUMBERS, SHARED, TOWERS
 from live_ranking.ranking.towers import FoundByTowers
@@ -40,7 +40,10 @@ def collected() -> duckdb.DuckDBPyConnection:
 
 def test_the_job_counts_until_a_minute_before_the_case(collected: duckdb.DuckDBPyConnection) -> None:
     con = collected
-    for side, known in ((HOURLY, "stored_us"), (COUNTERS_FRESH, FRESH), (EVERYTHING, FRESH)):
+    a_minute_before = "time_us - 60000000"
+    for side, known in (
+        (HOURLY, "stored_us"), (COUNTERS_FRESH, a_minute_before), (EVERYTHING, a_minute_before),
+    ):  # fmt: skip
         con.register("told", freshness.told(con, side))
         con.execute(f"""CREATE OR REPLACE TABLE asked AS
             SELECT row_number() OVER () AS id, case_id, {known} AS time_us, post, t.author, c.reader
@@ -65,11 +68,15 @@ def test_only_the_counters_differ_for_the_same_posts(collected: duckdb.DuckDBPyC
 
 
 def test_an_hourly_job_does_not_know_the_newest_posts(collected: duckdb.DuckDBPyConnection) -> None:
-    newer = """SELECT count(*) FROM {side} s JOIN posts p USING (post) JOIN cases c ON c.id = s.case_id
-        WHERE p.since_us >= c.stored_us AND s.authors_place IS NOT NULL"""
-    assert collected.execute(newer.format(side="hourly")).fetchall() == [(0,)]
-    ((count,),) = collected.execute(newer.format(side="fresh")).fetchall()
-    assert count > 0
+    newer = {}
+    for side in SIDES:
+        collected.register("told", freshness.told(collected, side))
+        ((newer[side],),) = collected.execute("""SELECT count(*)
+            FROM told t JOIN posts p ON p.post = t.post JOIN cases c ON c.id = t.case_id
+            WHERE p.since_us >= c.stored_us AND t.authors_place IS NOT NULL""").fetchall()
+        collected.unregister("told")
+    assert newer[HOURLY] == newer[COUNTERS_FRESH] == 0
+    assert newer[EVERYTHING] > 0
 
 
 def test_every_side_is_ranked_in_parts_as_in_one_go() -> None:
