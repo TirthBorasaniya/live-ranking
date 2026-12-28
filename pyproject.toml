@@ -31,6 +31,7 @@ models = [
 [project.scripts]
 live-ranking = "live_ranking.cli:main"
 ad-bidding = "ad_bidding.cli:main"
+bluesky-ranker = "live_ranking.ranking.cli:main"
 
 [dependency-groups]
 dev = [

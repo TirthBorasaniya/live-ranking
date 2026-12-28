@@ -4,45 +4,21 @@ from typing import Any
 
 import duckdb
 import numpy as np
-import pyarrow as pa
 import pytest
 
-from live_ranking.events import to_us
 from live_ranking.ranking import cases, methods
 from live_ranking.ranking.compare import compare
-from live_ranking.ranking.events import NEVER
 from live_ranking.ranking.methods import POPULAR, SharedLikes
-from live_ranking.ranking.protocol import DAY, HOUR_US, LEARNING_DAYS
+from live_ranking.ranking.protocol import DAY, LEARNING_DAYS
+from tests.tastes import Tastes
 
 SHARED = "shared likes"
-TASTES = 10
 
 
 def compared(taste: float) -> dict[str, Any]:
-    """Compare both methods on two days in which this share of the likes goes to posts of the reader's taste.
-
-    The others go to any post. Some posts get many more likes than others.
-    """
-    readers, posts, likes = 300, 3000, 30_000
-    random, start = np.random.default_rng(1), to_us(LEARNING_DAYS[0] - DAY)
-    written, fame = np.sort(random.integers(0, 48 * HOUR_US, posts)), random.pareto(1.5, posts) + 0.1
-    reader, at = random.integers(0, readers, likes), np.sort(random.integers(HOUR_US, 48 * HOUR_US, likes))
-    liked = np.empty(likes, np.int64)
-    for number, by_taste in enumerate(random.random(likes) < taste):
-        first, last = np.searchsorted(written, [at[number] - 6 * HOUR_US, at[number]])
-        offered = np.arange(first, last)
-        if by_taste:
-            offered = offered[offered % TASTES == reader[number] % TASTES]
-        liked[number] = random.choice(offered, p=fame[offered] / fame[offered].sum())
+    """Compare both methods on the second of two days."""
     con = duckdb.connect(config={"threads": 1})
-    con.register("written", pa.table({"post": np.arange(posts), "time_us": start + written}))
-    con.register("given", pa.table({"reader": reader, "post": liked, "time_us": start + at}))
-    con.execute(f"""
-        CREATE TABLE posts AS SELECT post::UBIGINT AS post, 100000::UBIGINT AS author, ['en'] AS languages,
-            false AS reply, false AS unsafe, time_us AS since_us, {NEVER} AS until_us FROM written;
-        CREATE TABLE likes AS SELECT reader::UBIGINT AS reader, post::UBIGINT AS post,
-            100000::UBIGINT AS author, min(time_us) AS since_us, {NEVER} AS until_us FROM given GROUP BY ALL
-    """)
+    Tastes.draw(taste).fill(con, LEARNING_DAYS[0] - DAY)
     cases.draw(con, LEARNING_DAYS[0], percent=100)
     methods.rank(con, {SHARED: SharedLikes()})
     return compare(con, [POPULAR, SHARED])

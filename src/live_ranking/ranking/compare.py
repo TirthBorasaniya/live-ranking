@@ -1,6 +1,6 @@
 """Compares methods by how early their lists show what readers liked next."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 from typing import Any, Final
 
@@ -19,12 +19,10 @@ GROUP BY ALL ORDER BY c.id
 _PLACES: Final = "SELECT case_id, place FROM lists SEMI JOIN answers USING (case_id, post) WHERE method = ?"
 
 
-def compare(con: duckdb.DuckDBPyConnection, methods: Sequence[str]) -> dict[str, Any]:
-    """Measure the ``lists`` of some methods, which are named from the simplest to the most complex.
-
-    The simplest method stays unless a later one has a higher NDCG beyond chance. Every case counts the same.
-    Readers with few and with many likes are also shown on their own, but do not decide.
-    """
+def measure(
+    con: duckdb.DuckDBPyConnection, methods: Iterable[str]
+) -> tuple[dict[str, NDArray[np.int64]], dict[str, Floats], dict[str, Floats]]:
+    """Return the cases, and the recall and the NDCG of each method for each case."""
     cases = con.execute(_CASES).fetchnumpy()
     recalls: dict[str, Floats] = {}
     ndcgs: dict[str, Floats] = {}
@@ -33,6 +31,16 @@ def compare(con: duckdb.DuckDBPyConnection, methods: Sequence[str]) -> dict[str,
         case, place = np.searchsorted(cases["id"], found["case_id"]), found["place"]
         recalls[method] = recall(cases["answers"], case, place, first=FOUND_AMONG)
         ndcgs[method] = ndcg(cases["answers"], case, place, first=SEEN_FIRST)
+    return cases, recalls, ndcgs
+
+
+def compare(con: duckdb.DuckDBPyConnection, methods: Sequence[str]) -> dict[str, Any]:
+    """Measure the ``lists`` of some methods, which are named from the simplest to the most complex.
+
+    The simplest method stays unless a later one has a higher NDCG beyond chance. Every case counts the same.
+    Readers with few and with many likes are also shown on their own, but do not decide.
+    """
+    cases, recalls, ndcgs = measure(con, methods)
     many = cases["likes"] >= MANY_LIKES
     readers = {"all": np.full(len(many), True), "few likes": ~many, "many likes": many}
     choice, steps = choose(methods, _sums(cases["people"], ndcgs, readers["all"]), gained, "method")

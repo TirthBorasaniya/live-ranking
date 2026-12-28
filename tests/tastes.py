@@ -1,0 +1,67 @@
+"""A made-up network in which it is known why people like posts."""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+import duckdb
+import numpy as np
+import pyarrow as pa
+from numpy.typing import NDArray
+
+from live_ranking.events import to_us
+from live_ranking.ranking.events import NEVER
+from live_ranking.ranking.protocol import HOUR_US
+
+TASTES = 10
+
+
+@dataclass(frozen=True)
+class Tastes:
+    """Posts and likes of some days. The number of a post or an author, modulo TASTES, is its subject.
+
+    Every reader has a favourite subject, which is found in the same way. ``taste`` is the share of the likes
+    that go to posts about it. The others go to any post. Posts are liked in their first hours, and some much
+    more than others.
+    """
+
+    written: NDArray[np.int64]
+    reader: NDArray[np.int64]
+    liked: NDArray[np.int64]
+    at: NDArray[np.int64]
+
+    @classmethod
+    def draw(
+        cls, taste: float, *, days: int = 2, readers: int = 300, posts: int = 1500, likes: int = 15_000
+    ) -> "Tastes":
+        """Draw that many posts and likes for each day. Times are counted from the first day."""
+        random, end = np.random.default_rng(1), days * 24 * HOUR_US
+        written = np.sort(random.integers(0, end, days * posts))
+        fame = random.pareto(1.5, len(written)) + 0.1
+        reader = random.integers(0, readers, days * likes)
+        at = np.sort(random.integers(HOUR_US, end, days * likes))
+        liked = np.empty(len(at), np.int64)
+        for number, by_taste in enumerate(random.random(len(at)) < taste):
+            first, last = np.searchsorted(written, [at[number] - 6 * HOUR_US, at[number]])
+            offered = np.arange(first, last)
+            if by_taste:
+                offered = offered[offered % TASTES == reader[number] % TASTES]
+            liked[number] = random.choice(offered, p=fame[offered] / fame[offered].sum())
+        return cls(written, reader, liked, at)
+
+    def fill(self, con: duckdb.DuckDBPyConnection, first_day: datetime) -> None:
+        """Create the tables ``posts`` and ``likes``, as ``events.load`` does."""
+        start, author = to_us(first_day), "(100000 + post % 100)::UBIGINT AS author"
+        con.register(
+            "written", pa.table({"post": np.arange(len(self.written)), "time_us": start + self.written})
+        )
+        con.register(
+            "given", pa.table({"reader": self.reader, "post": self.liked, "time_us": start + self.at})
+        )
+        con.execute(f"""
+            CREATE OR REPLACE TABLE posts AS
+            SELECT post::UBIGINT AS post, {author}, ['en'] AS languages,
+                false AS reply, false AS unsafe, time_us AS since_us, {NEVER} AS until_us FROM written;
+            CREATE OR REPLACE TABLE likes AS
+            SELECT reader::UBIGINT AS reader, post::UBIGINT AS post, {author},
+                min(time_us) AS since_us, {NEVER} AS until_us FROM given GROUP BY ALL
+        """).fetchall()
