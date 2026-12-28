@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import numpy as np
 import pyarrow as pa
 import pytest
@@ -14,13 +15,13 @@ import pytest
 from live_ranking.events import HourUnavailable
 from live_ranking.learning import logistic, trees
 from live_ranking.learning.facts import Floats
-from live_ranking.learning.kinds import Kind
+from live_ranking.learning.kinds import Kind, Model
 from live_ranking.ranking import choose, chosen, cli, towers
 from live_ranking.ranking.choose import one_after_the_other
 from live_ranking.ranking.freshness import SIDES
 from live_ranking.ranking.methods import CHOICES, Method
 from live_ranking.ranking.protocol import DAY, HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY
-from live_ranking.ranking.ranker import FACTS, NUMBERS
+from live_ranking.ranking.ranker import FACTS, NUMBERS, add_to_lists
 from live_ranking.storage.store import Store
 from tests.flink import needs_job
 from tests.tastes import Tastes, standing_in
@@ -183,17 +184,26 @@ def test_the_other_ranker_knows_nothing_from_the_towers(
     taught: dict[str, Any], made_up: Store, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learned = []
+    only_from_towers: dict[str, list[bool]] = {choose.WITH: [], choose.WITHOUT: []}
+
+    def ordered(con: duckdb.DuckDBPyConnection, name: str, rows: pa.Table, model: Model) -> None:
+        others = [np.isnan(rows[f"{source}_place"].to_numpy()) for source in ("popular", "shared", "authors")]
+        only_from_towers[name].append(bool(np.logical_and.reduce(others).any()))
+        add_to_lists(con, name, rows, model)
 
     def learn(rows: pa.Table, happened: Floats, weight: Floats, settings: trees.Settings) -> trees.Trees:
         places, scores = (rows[name].to_numpy() for name in ("towers_place", "towers_score"))
         learned.append((settings.numbers, np.isnan(places).all(), np.isnan(scores).all()))
         return trees.fit(rows, happened, weight, settings)
 
+    monkeypatch.setattr(choose, "add_to_lists", ordered)
     monkeypatch.setattr(choose, "KINDS", (Kind(chosen.RANKER, learn, ()),))
     monkeypatch.setattr(chosen, "RANKER_SETTINGS", trees.Settings((), NUMBERS, 7, 40))
     found = choose.without_towers(made_up, folder)
     left = tuple(name for name in NUMBERS if not name.startswith("towers"))
     assert learned == [(NUMBERS, False, False), (left, True, True)]
+    assert any(only_from_towers[choose.WITH])
+    assert not any(only_from_towers[choose.WITHOUT])
     assert found["numbers"] == {choose.WITH: 22, choose.WITHOUT: 20}
     reached = found["right_answers_among_the_candidates"]
     assert reached[choose.WITH] > reached[choose.WITHOUT] > 0

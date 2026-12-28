@@ -54,8 +54,10 @@ def test_the_ranker_is_compared_with_the_simple_methods(found: dict[str, Any]) -
     question = found["questions"][0]
     assert question["more_ndcg"] == ranker["more_ndcg_than"]["people who liked the same posts"]
     assert "beat people who liked the same posts" in question["question"]
-    ages = order["by_age_of_the_liked_post"].values()
+    ages = [each for each in order["by_age_of_the_liked_post"].values() if each["right_answers"]]
     assert sum(each["right_answers"] for each in ages) == order["cases"]["likes_in_the_hour"]["right answer"]
+    for each in ages:
+        assert list(each["share_among_the_first_30"]) == ["people who liked the same posts", "ranker"]
     assert 0 < order["right_answers_among_the_candidates"] <= 1
 
 
