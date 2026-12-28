@@ -1,5 +1,6 @@
 """Builders for synthetic events. No test uses real accounts or posts."""
 
+import hashlib
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -18,6 +19,11 @@ def tid(time_us: int) -> str:
     """Encode a time as a record key."""
     value = time_us << 10
     return "".join(TID_ALPHABET[(value >> (5 * i)) & 31] for i in range(12, -1, -1))
+
+
+def number(name: str) -> int:
+    """Return what the ranking tables have in place of an account id, or of a post named "account/key"."""
+    return int.from_bytes(hashlib.md5(name.encode()).digest()[8:], "little")
 
 
 def iso(time_us: int) -> str:

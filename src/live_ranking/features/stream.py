@@ -105,7 +105,7 @@ def write(
     (job.work / "plan.json").write_text(json.dumps(definitions.plan()))
     keys, values = ", ".join(definitions.keys), definitions.values
     # A tab or a line break inside a key would shift the columns.
-    unsafe = " OR ".join(rf"regexp_matches({key}, '[\t\n\r]')" for key in definitions.keys)
+    unsafe = " OR ".join(rf"regexp_matches({key}::VARCHAR, '[\t\n\r]')" for key in definitions.keys)
     for table in (events, requests):
         if _one(con, f"SELECT count(*) FROM {table} WHERE {unsafe}"):
             raise ValueError(f"a key in {table} holds a tab or a line break")

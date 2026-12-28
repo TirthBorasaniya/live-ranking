@@ -1,63 +1,161 @@
-"""Turns stored likes, reposts and posts into the events and requests that the feature engines read."""
+"""Turns stored hours into posts, likes and reposts, and these into what the feature engines read.
+
+``load`` creates three tables, with numbers in place of account ids and keys:
+
+* ``posts``: post, author, languages, reply, unsafe
+* ``likes`` and ``reposts``: reader, post, author
+
+Each row stands from ``since_us`` until ``until_us``. A post stands until it is deleted, a like until it is
+undone. An account that is deactivated or deleted takes its rows with it. They stay away if it returns.
+
+The view ``events`` has one event for the beginning of each row, and one with the sign -1 for the end of a
+like or repost.
+"""
 
 from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import duckdb
 
 from live_ranking.features.definitions import Definitions
-from live_ranking.storage.store import Store
+from live_ranking.feed.popular import LANGUAGES, UNSAFE
+from live_ranking.ranking.protocol import LOOK_BACK_US, check_open
+from live_ranking.storage.store import HOUR, Store
 
 DEFINITIONS: Final = Definitions.load(Path(__file__).with_name("features.toml"))
-_CREATE: Final = """
-CREATE OR REPLACE TABLE events (
-    event VARCHAR, time_us BIGINT, counted_us BIGINT, sign TINYINT,
-    post VARCHAR, author VARCHAR, reader VARCHAR
+# The counters that a case can use. A longer window would hold less on the first days of the sample.
+COUNTERS: Final = Definitions(
+    tuple(each for each in DEFINITIONS.features if each.step_us * each.steps <= LOOK_BACK_US)
+)
+NEVER: Final = 2**63 - 1
+
+_REACTIONS: Final = {"likes": "like", "reposts": "repost"}
+_OF_POSTS: Final = ("did", "rkey", "seen_at", "langs", "reply_parent", "labels")
+_OF_REACTIONS: Final = ("did", "rkey", "seen_at", "subject_did", "subject_rkey")
+# Half of an MD5 sum is the same number everywhere, so every run draws the same readers.
+_NUMBER: Final = "md5_number_lower({})"
+_ACCOUNT: Final = _NUMBER.format("did")
+_RECORD: Final = _NUMBER.format("did || '/' || rkey")
+
+_SETUP: Final = f"""
+CREATE OR REPLACE TABLE posts (
+    post UBIGINT, author UBIGINT, languages VARCHAR[], reply BOOLEAN, unsafe BOOLEAN,
+    since_us BIGINT, until_us BIGINT
+);
+CREATE OR REPLACE TABLE likes (
+    reader UBIGINT, post UBIGINT, author UBIGINT, since_us BIGINT, until_us BIGINT
+);
+CREATE OR REPLACE TABLE reposts AS FROM likes;
+CREATE OR REPLACE TEMP TABLE _deleted AS
+SELECT collection, {_RECORD} AS record, epoch_us(seen_at) AS time_us FROM deletes;
+CREATE OR REPLACE TEMP TABLE _left AS
+SELECT {_ACCOUNT} AS account, epoch_us(seen_at) AS time_us
+FROM account_events WHERE event = 'status' AND NOT active
+"""
+_ADD: Final = f"""
+INSERT INTO {{table}}
+SELECT r.* EXCLUDE (record, account), coalesce(least(d.time_us, a.time_us), {NEVER})
+FROM ({{rows}}) r
+ASOF LEFT JOIN (SELECT record, time_us FROM _deleted WHERE collection = '{{kind}}') d
+    ON d.record = r.record AND d.time_us >= r.since_us
+ASOF LEFT JOIN _left a ON a.account = r.account AND a.time_us >= r.since_us
+ORDER BY r.since_us
+"""
+# A post without a language has the language ''.
+_POSTS: Final = f"""
+SELECT {_RECORD} AS record, {_ACCOUNT} AS account, record AS post, account AS author,
+    if(len(langs) = 0, [''], {LANGUAGES.format("langs")}) AS languages,
+    reply_parent IS NOT NULL AS reply, list_has_any(labels, {list(UNSAFE)}) AS unsafe,
+    epoch_us(seen_at) AS since_us
+FROM stored
+"""
+# Likes of oneself say nothing about a post.
+_OF_READERS: Final = f"""
+SELECT {_RECORD} AS record, {_ACCOUNT} AS account, account AS reader,
+    {_NUMBER.format("subject_did || '/' || subject_rkey")} AS post, {_NUMBER.format("subject_did")} AS author,
+    epoch_us(seen_at) AS since_us
+FROM stored WHERE did <> subject_did
+"""
+# A repo resync sends records again, so the first sighting of a post counts. If the archive has only a later
+# version of a post, this is the moment of the edit.
+_FIRST_SIGHTINGS: Final = """
+DELETE FROM posts WHERE rowid IN (
+    SELECT rowid FROM posts SEMI JOIN (SELECT post FROM posts GROUP BY post HAVING count(*) > 1) USING (post)
+    QUALIFY row_number() OVER (PARTITION BY post ORDER BY since_us) > 1
 )
 """
-# A repo resync sends records again, so the first sighting counts. Likes of oneself say nothing about a post.
-_REACTIONS: Final = """
-INSERT INTO events
-WITH given AS (
-    SELECT did, rkey, min(seen_at) AS seen_at,
-        arg_min(subject_did, seen_at) AS author, arg_min(subject_rkey, seen_at) AS subject
-    FROM {table} GROUP BY did, rkey HAVING did <> author
-), undone AS (
-    SELECT did, rkey, min(d.seen_at) AS undone_at FROM deletes d JOIN given g USING (did, rkey)
-    WHERE d.collection = '{event}' AND d.seen_at >= g.seen_at GROUP BY did, rkey
-)
-SELECT '{event}', epoch_us(seen_at), epoch_us(seen_at), 1, author || '/' || subject, author, did FROM given
+# A reader likes a post as long as one of the reader's likes stands. Likes that overlap become one.
+_JOINED: Final = """
+CREATE OR REPLACE TEMP TABLE _repeated AS
+SELECT * FROM {table}
+SEMI JOIN (SELECT reader, post FROM {table} GROUP BY reader, post HAVING count(*) > 1) USING (reader, post);
+DELETE FROM {table} t USING _repeated r WHERE t.reader = r.reader AND t.post = r.post;
+INSERT INTO {table}
+SELECT reader, post, any_value(author), min(since_us), max(until_us) FROM (
+    SELECT *, count(*) FILTER (apart) OVER (PARTITION BY reader, post ORDER BY since_us) AS part FROM (
+        SELECT *, coalesce(since_us > max(until_us) OVER (
+            PARTITION BY reader, post ORDER BY since_us ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+        ), true) AS apart FROM _repeated
+    )
+) GROUP BY reader, post, part
+"""
+_BEGIN_AND_END: Final = f"""
+SELECT '{{event}}' AS event, since_us AS time_us, since_us AS counted_us, 1 AS sign, post, author, reader
+FROM {{table}}
 UNION ALL
-SELECT '{event}', epoch_us(undone_at), epoch_us(seen_at), -1, author || '/' || subject, author, did
-FROM given JOIN undone USING (did, rkey)
+SELECT '{{event}}', until_us, since_us, -1, post, author, reader FROM {{table}} WHERE until_us < {NEVER}
 """
-_POSTS: Final = """
-INSERT INTO events
-SELECT 'post', epoch_us(min(seen_at)), epoch_us(min(seen_at)), 1, did || '/' || rkey, did, NULL
-FROM posts GROUP BY did, rkey
+_EVENTS: Final = f"""
+CREATE OR REPLACE VIEW events AS
+{_BEGIN_AND_END.format(event="like", table="likes")} UNION ALL
+{_BEGIN_AND_END.format(event="repost", table="reposts")} UNION ALL
+SELECT 'post', since_us, since_us, 1, post, author, NULL FROM posts
 """
 _REQUESTS: Final = """
 CREATE OR REPLACE TABLE requests AS
-SELECT row_number() OVER (ORDER BY time_us, post, reader) AS id, time_us, post, author, reader
-FROM events WHERE event = 'like' AND sign > 0
+SELECT row_number() OVER (ORDER BY since_us, post, reader) AS id, since_us AS time_us, post, author, reader
+FROM likes
 """
 
 
+def load(con: duckdb.DuckDBPyConnection, store: Store, start: datetime, end: datetime) -> None:
+    """Create ``posts``, ``likes``, ``reposts`` and ``events`` from the hours in [start, end), hour by hour.
+
+    The purge removes undone likes and deleted posts from storage. They are therefore also missing for the
+    time before they were undone or deleted, although a live counter had them then.
+    """
+    check_open(start, end)
+    for name in ("deletes", "account_events"):
+        con.register(name, store.stored(name, start, end))
+    run(con, _SETUP)
+    for source, table, kind, rows, columns in (
+        ("posts", "posts", "post", _POSTS, _OF_POSTS),
+        ("post_edits", "posts", "post", _POSTS, _OF_POSTS),
+        *((table, table, kind, _OF_READERS, _OF_REACTIONS) for table, kind in _REACTIONS.items()),
+    ):
+        stored = store.snapshot(source, start, end)
+        for number in range(int((end - start) / HOUR)):
+            hour = start + HOUR * number
+            con.register("stored", stored.scan(hour, hour + HOUR, columns).read_all())
+            run(con, _ADD.format(table=table, rows=rows, kind=kind))
+    run(con, _FIRST_SIGHTINGS)
+    for table in _REACTIONS:
+        run(con, _JOINED.format(table=table))
+    run(con, _EVENTS)
+    for name in ("deletes", "account_events", "stored"):
+        con.unregister(name)
+
+
 def prepare(con: duckdb.DuckDBPyConnection, store: Store, start: datetime, end: datetime) -> None:
-    """Create ``events`` and ``requests`` from the hours in [start, end).
+    """Load the hours in [start, end), and create ``requests``.
 
     Readers see a post shortly before they like it, so every like stands for one request.
-
-    The purge removes undone likes from storage. In hours that were purged, such a like is therefore also
-    missing for the requests between the like and its undoing, although a live counter had it then.
     """
-    con.execute(_CREATE)
-    for name in ("likes", "reposts", "posts", "deletes"):
-        con.register(name, store.stored(name, start, end))
-    for table, event in (("likes", "like"), ("reposts", "repost")):
-        con.execute(_REACTIONS.format(table=table, event=event)).fetchall()
-    con.execute(_POSTS).fetchall()
-    con.execute(_REQUESTS).fetchall()
-    for name in ("likes", "reposts", "posts", "deletes"):
-        con.unregister(name)
+    load(con, store, start, end)
+    run(con, _REQUESTS)
+
+
+def run(con: duckdb.DuckDBPyConnection, statement: str, values: dict[str, Any] | None = None) -> None:
+    # Without fetching the answer, DuckDB would run the statement only when the next one starts.
+    con.execute(statement, values).fetchall()

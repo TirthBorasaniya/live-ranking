@@ -56,5 +56,5 @@ combine = "count"
 name = "reader_author_likes"
 event = "like"
 per = ["reader", "author"]
-windows = { 1h = "5m", 7d = "6h" }
+windows = { 1h = "5m", 24h = "1h", 7d = "6h" }
 combine = "count"

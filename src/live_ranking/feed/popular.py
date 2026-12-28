@@ -24,6 +24,8 @@ PER_LANGUAGE: Final = 200
 SPARE: Final = 1.5
 # Labels that authors put on their own posts.
 UNSAFE: Final = ("porn", "sexual", "nudity", "graphic-media", "!hide", "!warn")
+# "pt-BR" and "pt" are one language.
+LANGUAGES: Final = "list_distinct(list_transform({}, lambda code: split_part(lower(code), '-', 1)))"
 
 _SETUP: Final = """
 CREATE TEMP TABLE inactive AS
@@ -43,10 +45,10 @@ SELECT did, rkey, seen_at, langs FROM posts ANTI JOIN removed USING (did, rkey) 
 WHERE reply_parent IS NULL AND NOT list_has_any(labels, $unsafe)
 """
 # Numbers and hashes stand in for keys and account ids from here on. They need a third of the memory.
-_NUMBERED: Final = """
+_NUMBERED: Final = f"""
 CREATE TEMP TABLE eligible AS
 SELECT row_number() OVER ()::INTEGER AS id, did, rkey, min(seen_at) AS seen_at,
-    list_distinct(list_transform(any_value(langs), lambda code: split_part(lower(code), '-', 1))) AS languages
+    {LANGUAGES.format("any_value(langs)")} AS languages
 FROM found GROUP BY did, rkey
 """
 _LIKES_OF_AN_HOUR: Final = """
