@@ -43,7 +43,7 @@ def published(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
         "model.safetensors": len(header).to_bytes(8, "little") + header + VECTORS.tobytes(),
         "tokenizer.json": json.dumps(TOKENIZER).encode(),
     }
-    sums = {name: (len(content), hashlib.sha256(content).hexdigest()) for name, content in files.items()}
+    sums = {name: hashlib.sha256(content).hexdigest() for name, content in files.items()}
     monkeypatch.setattr(text, "FILES", sums)
     return files
 

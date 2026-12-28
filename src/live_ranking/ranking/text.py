@@ -17,14 +17,16 @@ from numpy.typing import NDArray
 from scipy import sparse
 from tokenizers import Tokenizer, Truncation, set_max_threads
 
-_MODEL: Final = "minishlab/potion-multilingual-128M"
-_REVISION: Final = "73908c3438cf03b6a01bcb9611d62b23d0726f08"
+# A fixed version of the model, so that everyone gets the same vectors.
+_ADDRESS: Final = "https://huggingface.co/minishlab/potion-multilingual-128M/resolve/73908c3438cf03b6a01bcb9611d62b23d0726f08"
 _VECTORS: Final = "model.safetensors"
 _TOKENS: Final = "tokenizer.json"
-# The size and the SHA-256 sum of each file.
+# The SHA-256 sum of each file.
 FILES: Final = {
-    _VECTORS: (512_361_560, "14b5eb39cb4ce5666da8ad1f3dc6be4346e9b2d601c073302fa0a31bf7943397"),
-    _TOKENS: (18_616_131, "19f1909063da3cfe3bd83a782381f040dccea475f4816de11116444a73e1b6a1"),
+    name: checksum
+    for checksum, name in map(
+        str.split, Path(__file__).with_name("text-model.sha256").read_text().splitlines()
+    )
 }
 # A post has at most 300 characters. Descriptions of its pictures can be longer, and say less at the end.
 _SHORT: Final = Truncation(max_length=256)
@@ -38,26 +40,25 @@ class ModelProblem(Exception):
 def fetch(folder: Path) -> int:
     """Download the files of the model that are not in ``folder`` yet. Returns the size of all of them."""
     folder.mkdir(parents=True, exist_ok=True)
-    for name, (size, checksum) in FILES.items():
-        if _is_right(folder / name, size, checksum):
+    for name, checksum in FILES.items():
+        if _is_right(folder / name, checksum):
             continue
         partly = folder / f"{name}.part"
-        address = f"https://huggingface.co/{_MODEL}/resolve/{_REVISION}/{name}"
         with (
-            httpx.stream("GET", address, follow_redirects=True, timeout=60) as answer,
+            httpx.stream("GET", f"{_ADDRESS}/{name}", follow_redirects=True, timeout=60) as answer,
             partly.open("wb") as file,
         ):
             answer.raise_for_status()
             for part in answer.iter_bytes():
                 file.write(part)
-        if not _is_right(partly, size, checksum):
+        if not _is_right(partly, checksum):
             raise ModelProblem(f"{name} differs from the published file")
         partly.replace(folder / name)
-    return sum(size for size, _ in FILES.values())
+    return sum((folder / name).stat().st_size for name in FILES)
 
 
-def _is_right(path: Path, size: int, checksum: str) -> bool:
-    if not path.exists() or path.stat().st_size != size:
+def _is_right(path: Path, checksum: str) -> bool:
+    if not path.exists():
         return False
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest() == checksum
@@ -65,9 +66,8 @@ def _is_right(path: Path, size: int, checksum: str) -> bool:
 
 class TextModel:
     def __init__(self, folder: Path) -> None:
-        for name, (size, _) in FILES.items():
-            if not (folder / name).exists() or (folder / name).stat().st_size != size:
-                raise ModelProblem('the text model is missing. Run "bluesky-ranker fetch"')
+        if not all((folder / name).exists() for name in FILES):
+            raise ModelProblem('the text model is missing. Run "bluesky-ranker describe"')
         set_max_threads(_THREADS)
         self._tokens = Tokenizer.from_file(str(folder / _TOKENS)).compile()
         self._vectors = _read(folder / _VECTORS)["embeddings"]
