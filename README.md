@@ -14,6 +14,7 @@ readers, and it is not personal yet. [What is not deployed or built](#what-is-no
 | Collector | Stores the Bluesky stream hour by hour and removes what users delete | works, not deployed |
 | Feed | Serves the posts that people like most right now, in the reader's languages | works, not deployed |
 | Shared features | Computes each feature with SQL for past requests and with Flink for live ones | equal results, no live events yet |
+| Order for one reader | Ranks posts by what similar people like, two networks, and counters | chosen on one day, final test not opened |
 | Click prediction | Predicts clicks on ads and follows changes of the click rate | tested offline |
 | Bidding | Turns predictions into bids and spreads a budget over the day | tested offline |
 | Bid service | Answers a bid request in 0.30 ms at the 99th percentile | measured on one machine |
@@ -35,8 +36,8 @@ flowchart TB
     sql --> learning["learning<br>models, calibration"]
     sql --> parity{{"parity<br>every value equal"}}
     flink --> parity
-    flink -.-> personal["personal ranking<br>not built"]
-    learning -.-> personal
+    flink --> personal["order for one reader<br>offline so far"]
+    learning --> personal
     personal -.-> feed
     learning --> clicks["click model"]
     clicks --> bids["bids<br>budget and pace"]
@@ -46,15 +47,13 @@ flowchart TB
     classDef bluesky fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef shared fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef ads fill:#ffedd5,stroke:#ea580c,color:#7c2d12
-    classDef missing fill:#f3f4f6,stroke:#6b7280,color:#374151,stroke-dasharray:5 4
-    class jetstream,collect,tables,purge,popular,feed,history bluesky
+    class jetstream,collect,tables,purge,popular,feed,history,personal bluesky
     class toml,sql,flink,parity,learning shared
     class logs,clicks,bids,replay,service ads
-    class personal missing
     linkStyle default stroke:#6b7280
 ```
 
-Blue is the Bluesky part, orange the ads module, and green the code that both share. Dashed parts are not built.
+Blue is the Bluesky part, orange the ads module, and green the code that both share. The dashed link is not built.
 [docs/design.md](docs/design.md) explains the design, and [DECISIONS.md](DECISIONS.md) the choices behind it, with the
 alternatives.
 
@@ -97,6 +96,36 @@ compares every value of every request. The Flink job got them up to a minute lat
 | [Bluesky, 3 hours of 26 December 2026 (UTC)](results/parity-bluesky.json) | 2.6 million | 15 | 38.6 million | none |
 | [Ads, 12 June 2013](results/parity-ads-june.json) | 1.6 million | 21 | 34.6 million | none |
 | [Ads, 19 to 26 October 2013](results/parity-ads-october.json) | 2.6 million | 21 | 55.5 million | none |
+
+## Order for one reader
+
+The feed shows everyone the same popular posts. Better orders for a single reader are compared offline, on five days of
+December 2026 and by a [protocol](docs/ranker-protocol.md) that was fixed before each step. Models learned on two days.
+The next one, 10 December, chose all settings. It has 115,673 cases: a reader at one moment, and what this reader liked
+within the hour after it.
+
+| Method | NDCG at 30 | Recall at 100 | NDCG over the popular posts |
+|---|---|---|---|
+| Popular posts, as in the feed | 0.019 | 7% |  |
+| New posts by authors whom the reader liked | 0.091 | 16% | +384% (+369% to +399%) |
+| What people with the same likes liked | 0.101 | 25% | +432% (+417% to +447%) |
+| Two towers: networks for posts and readers | 0.074 | 19% | +290% (+280% to +301%) |
+| **Ranker: boosted trees over all four (chosen)** | 0.141 | 30% | +648% (+628% to +670%) |
+
+These numbers come from the day that chose the settings, so they are a little too good. **The final test on 11 December
+has not been opened.** NDCG is 1 if the liked posts come first. Recall is the share of them among the first 100 places,
+out of hundreds of thousands of posts.
+
+- **A simple method beats the neural one.** Following people with the same likes is one SQL query. The two towers
+  learned from two days of likes and have 27% (25% to 28%) less NDCG.
+- **The ranker is worth it.** It takes the first 200 posts of each method and orders them by 22 numbers, such as
+  counters, age and the scores of the methods. This has [41% (39% to 42%) more NDCG](results/ranker-models.json) than
+  the best single method. A neural network was not better than the trees.
+- **Fresh data helps, mostly by showing new posts.** With counters from the Flink job that are a minute old instead of
+  hourly ones, the same ranker has [1.5% (0.8% to 2.1%) more NDCG](results/ranker-freshness.json). If the methods also
+  look up likes and posts up to that minute, it is 48% (45% to 52%). No live service does this yet.
+- **One day of likes is short.** With three days to look back on, following people with the same likes has [18% more
+  NDCG](results/ranker-shared-likes.json), and 81% more for readers with few likes.
 
 ## Click prediction
 
@@ -208,10 +237,12 @@ step of a write and of a purge. The answers of the feed are checked against Blue
 
 - **Nothing runs anywhere.** There is no server behind this repository, and the feed is not announced on Bluesky. The
   Terraform code has been applied to a simulated AWS only.
-- **The feed is not personal.** Everyone who reads the same languages gets the same list, and no model ranks posts.
+- **The feed is not personal.** Everyone who reads the same languages gets the same list. The order for one reader has
+  been tested offline only, and no service uses it.
 - **Features are not live.** The Flink job has only computed replayed events. Nothing sends it the live stream, and no
   service reads its results.
-- **The collector has stored single hours, not months.** The full backfill of 90 days has not been run.
+- **The collector has stored days, not months.** Five days of December 2026 were loaded from the archive. The full
+  backfill of 90 days has not been run.
 - **There are no readers, and so no experiments.** The feed can record what it shows, but nothing has been learned from
   that.
 - **The bids have never met a live auction.** The bid service is made for measuring. It keeps its state in memory and
@@ -229,6 +260,8 @@ step of a write and of a purge. The answers of the feed are checked against Blue
   highest since
   2019](https://blog.google/products/admanager/rolling-out-first-price-auctions-google-ad-manager-partners/). Bids for
   such auctions need other rules.
+- Nobody knows which posts Bluesky readers were shown. The order for one reader is measured by what they liked, wherever
+  they saw it, so it favours posts that other feeds had shown them. Only readers can tell whether it is better.
 - The archive keeps only the newest version of an edited post. If the edit came before the download, the post is missing
   from `posts` and only its edit is stored.
 - Records deleted before an hour was collected are missing from it. The Jetstream hosts drop them after some hours.

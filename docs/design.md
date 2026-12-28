@@ -170,8 +170,9 @@ click model gets and which days it may learn from. Models for the Bluesky feed w
 
 ## Order for one reader
 
-`ranking` compares ways to order posts for a single reader, by a [protocol](ranker-protocol.md). The feed does not use
-it yet.
+`ranking` compares ways to order posts for a single reader, by a [protocol](ranker-protocol.md) that also has the
+results of the day that chose the settings. Four methods find posts, and boosted trees order them. The feed does not use
+this yet.
 
 | Part | Does |
 |---|---|

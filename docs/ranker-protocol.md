@@ -169,17 +169,111 @@ The Flink job gets each event and request up to a minute late and in random orde
 before the case. The gain is also shown by the age of the liked post. Fresh counters differ for every case, so this part
 is measured for 1% of the readers.
 
-## Before the test day is opened
+## What Thursday chose
 
-These are added here and committed first:
+Thursday had 115,673 cases of 40,529 readers, with 579,263 right answers. All numbers come from the day that chose the
+settings, so they are a little too good. Ranges are 95% intervals.
 
-1. the settings that Thursday chose, and the ranker,
-2. the smallest gain that the test can show, from the spread of Thursday's cases,
-3. what a longer memory brought on Thursday.
+| Method | Chosen settings | Results |
+|---|---|---|
+| Known authors | Powers 0.5 and 0.25; half of the weight in 2 hours | [file](../results/ranker-known-authors.json) |
+| People who liked the same posts | Last 200 likes; powers 0.5 and 0.5; 1,000 people; half of the weight in 1 hour | [file](../results/ranker-shared-likes.json) |
+| Two towers | Steps of 0.01; every case 16 times; vectors of 128; last 100 likes | [file](../results/ranker-towers.json) |
+| Logistic regression | With pairs; shrinkage 8 | [file](../results/ranker-models.json) |
+| Boosted trees | 63 leaves; 400 trees | [file](../results/ranker-models.json) |
+| Neural network | Hidden layer of 32 | [file](../results/ranker-models.json) |
 
-Then the test runs once, from committed code, and every result is reported. The choice stays, whatever the test says. If
-the run stops before it writes its results, the error is fixed and it runs again. If a mistake is found later, the first
-results stay in the repository next to the corrected ones, with the reason.
+Some of these values are the largest of their list. For the people who liked the same posts, larger ones had not been
+better on Wednesday. For the two towers, the last step of each setting brought at most 3.4%. They are 27% behind the
+shared likes, so longer lists would hardly have closed the gap.
+
+### All methods on the same cases
+
+| Method | NDCG at 30 | Recall at 100 | NDCG over popular | NDCG, few likes | NDCG, many likes |
+|---|---|---|---|---|---|
+| Popular | 0.0189 | 7.1% |  | 0.0204 | 0.0184 |
+| Known authors | 0.0915 | 16.4% | +384% (+369% to +399%) | 0.0597 | 0.1025 |
+| People who liked the same posts | 0.1006 | 24.7% | +432% (+417% to +447%) | 0.0622 | 0.1139 |
+| Two towers | 0.0738 | 19.0% | +290% (+280% to +301%) | 0.0363 | 0.0868 |
+| Ranker: logistic regression | 0.1357 | 29.6% | +618% (+598% to +639%) | 0.0794 | 0.1552 |
+| **Ranker: boosted trees (chosen)** | 0.1415 | 30.1% | +648% (+628% to +670%) | 0.0871 | 0.1603 |
+| Ranker: neural network | 0.1405 | 30.0% | +644% (+623% to +665%) | 0.0858 | 0.1595 |
+
+- **People who liked the same posts beat the two towers.** The networks have 27% (25% to 28%) less NDCG. They learned
+  from two days only. Whether more days would be enough is open.
+- **The ranker beats every single method.** Even a logistic regression has 35% (34% to 36%) more NDCG than the shared
+  likes. Boosted trees add 4% (4% to 5%) to that, and the neural network is not better than they are. By the rule above,
+  the ranker therefore uses **boosted trees**.
+- **The ranker can only order what the four methods find.** That is 533 posts per case, with 48% of the right answers.
+  It would be 39% without the shared likes, 42% without the known authors, 45% without the towers, and 47% without the
+  popular posts.
+
+**What is left out.** 140,265 moments were drawn, and 24,592 of them had no right answer. Of all likes in the hour after
+these moments, 52% are right answers. Another 18% went to posts older than a day, 12% to replies, 12% to posts that were
+written after the moment, 5% to posts marked as unsafe, and 2% to posts in a language that was new for the reader.
+
+### Fresh against hourly
+
+This part has 23,122 cases of 8,197 readers. Its [results](../results/ranker-freshness.json) for the ranker with boosted
+trees:
+
+| Ranker | NDCG at 30 | Recall at 100 | NDCG over hourly |
+|---|---|---|---|
+| Hourly | 0.1366 | 29.1% |  |
+| Fresh counters | 0.1387 | 29.5% | +1.5% (+0.8% to +2.1%) |
+| Everything fresh | 0.2027 | 41.0% | +48.3% (+45.4% to +51.5%) |
+
+- **Fresh counters alone bring little:** 1.5% (0.8% to 2.1%) more NDCG for the same posts. It is more than chance.
+- **Fresh lookups bring much:** 48% (45% to 52%) more. The shared likes and the known authors then find posts that are
+  too new for an hourly job. 28% of the right answers were at most an hour old.
+
+This is the share of the liked posts that are among the first 30 places, by their age:
+
+| Age of the liked post | Right answers | Hourly | Fresh counters | Everything fresh |
+|---|---|---|---|---|
+| Up to 1 hour | 32,105 | 9.1% | 9.3% | 35.7% |
+| 1 to 6 hours | 42,880 | 31.4% | 32.0% | 29.3% |
+| 6 to 24 hours | 40,947 | 15.5% | 15.8% | 13.6% |
+
+New posts take places from older ones, so these are found a little less often. One in 50 answers of the Flink job was
+compared with SQL: 3,955,738 values, and none was different. No event came too late for it.
+
+People who read a feed in the order of time see new posts first, and so they like these. That favours a fresh ranker in
+this comparison. How much of the gain is left with real readers is open.
+
+### A longer memory
+
+People who liked the same posts, looked up in one, two and three days:
+
+| Memory | Cases with an earlier like | NDCG at 30 | Over 24 hours | Over 24 hours, few likes |
+|---|---|---|---|---|
+| 24 hours | 88% | 0.1006 |  |  |
+| 48 hours | 94% | 0.1143 | +14% (+13% to +14%) | +58% (+54% to +61%) |
+| 72 hours | 96% | 0.1185 | +18% (+17% to +19%) | +81% (+77% to +86%) |
+
+Friday uses 24 hours all the same, as said above. A service that keeps more days can do better than these numbers.
+
+## The test day
+
+The test runs once, from committed code, with the settings above and with models that learn from the same days as for
+Thursday. Friday's cases are drawn in the same way. All methods and the three rankers are measured and reported, for all
+readers and for those with few and with many likes. Two questions are answered:
+
+1. Does the ranker have more NDCG than people who liked the same posts?
+2. Do fresh counters have more NDCG than hourly ones?
+
+The answer is yes if the 95% interval of the gain lies above zero. If Friday is like Thursday, a gain of the size in the
+last column is found in four of five cases, and a smaller one less often:
+
+| Question | Gain on Thursday | Smallest gain |
+|---|---|---|
+| Ranker over people who liked the same posts | +41% (+39% to +42%) | 1.8% |
+| Fresh counters over hourly | +1.5% (+0.8% to +2.1%) | 0.9% |
+| Everything fresh over hourly | +48.3% (+45.4% to +51.5%) | 4.4% |
+
+The choice stays, whatever the test says. If the run stops before it writes its results, the error is fixed and it runs
+again. If a mistake is found later, the first results stay in the repository next to the corrected ones, with the
+reason.
 
 ## The sample
 

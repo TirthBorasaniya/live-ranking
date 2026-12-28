@@ -303,7 +303,8 @@
   one. A model would then meet larger counts than it learned from. More days would not fit into the space for the
   sample.
 - **Consequences.** One day of history is enough, which a test shows by leaving out everything before it. Readers whose
-  last like is older look new. A service that keeps 90 days would know more about them.
+  last like is older look new. A service that keeps 90 days would know more about them: with three days, shared likes
+  had 18% more NDCG on the settings day.
 
 ## 31. Follow the people who liked the same posts
 
@@ -356,3 +357,15 @@
   memory.
 - **Consequences.** A replay of a day runs on a laptop. A live job does not know what will be asked, so it needs
   room for all keys.
+
+## 36. Order what four methods find with boosted trees
+
+- **Context.** An hour offers more than a million posts, too many for a model that looks at every pair of a reader and a
+  post. Of the methods that find posts, following people with the same likes had the highest NDCG on the settings day.
+- **Decision.** Popular posts, known authors, shared likes and the two towers name their first 200 posts each. Boosted
+  trees order these by 22 numbers. This had [41% more NDCG](docs/ranker-protocol.md#what-thursday-chose) than the shared
+  likes alone.
+- **Alternatives.** The shared likes alone are one query and learn nothing. A logistic regression with five pairs of
+  numbers has 4% less NDCG than the trees, and a neural network is not better than they are.
+- **Consequences.** The ranker never shows what none of the methods finds, which is half of the right answers. All four
+  have to run for every reader.
