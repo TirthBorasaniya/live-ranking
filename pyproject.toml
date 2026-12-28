@@ -25,6 +25,7 @@ models = [
     "lightgbm>=4.7",
     "numpy>=2.5",
     "scipy>=1.18",
+    "tokenizers>=1.0",
     "torch>=2.15,<2.16",
 ]
 

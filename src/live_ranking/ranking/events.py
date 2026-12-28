@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import duckdb
+import pyarrow as pa
 
 from live_ranking.features.definitions import Definitions
 from live_ranking.feed.popular import LANGUAGES, UNSAFE
@@ -154,6 +155,11 @@ def prepare(con: duckdb.DuckDBPyConnection, store: Store, start: datetime, end: 
     """
     load(con, store, start, end)
     run(con, _REQUESTS)
+
+
+def table(con: duckdb.DuckDBPyConnection, query: str) -> pa.Table:
+    """Return the answer to a query with the types that it has in the database."""
+    return con.sql(query).to_arrow_table()
 
 
 def run(con: duckdb.DuckDBPyConnection, statement: str, values: dict[str, Any] | None = None) -> None:
