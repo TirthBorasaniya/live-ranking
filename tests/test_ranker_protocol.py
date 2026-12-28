@@ -192,16 +192,47 @@ def test_the_ranker_does_without_the_towers_if_it_loses_little() -> None:
     assert chosen.RANKER_SETTINGS.numbers == numbers_from([POPULAR, SHARED, AUTHORS])
 
 
+def _measured(file: str, *parts: str) -> dict[str, Any]:
+    """Return what a part of a results file says about each method, for all readers."""
+    found = json.loads((ROOT / "results" / f"ranker-{file}.json").read_text())["result"]
+    for part in (*parts, "readers", "all", "methods"):
+        found = found[part]
+    return dict(found)
+
+
 def test_the_text_names_the_results_of_the_settings_day() -> None:
-    methods: dict[str, Any] = {}
-    for file in ("models", "freshness"):
-        found = json.loads((ROOT / "results" / f"ranker-{file}.json").read_text())["result"]
-        methods |= found["comparison"]["readers"]["all"]["methods"]
+    methods = _measured("models", "comparison") | _measured("freshness", "comparison")
     assert len(methods) == 10
     for name, measured in methods.items():
         ndcg, recall = (measured[measure]["value"] for measure in ("ndcg", "recall"))
         row = rf"\| (\*\*)?(ranker: )?{name}( \(chosen\)\*\*)? \| {ndcg:.4f} \| {recall:.1%} \|"
         assert len(re.findall(row, TEXT, re.IGNORECASE)) == 1, name
+
+
+def test_the_rehearsal_finds_the_same_as_the_runs_on_the_settings_day() -> None:
+    rehearsed, models = _measured("rehearsal", "order"), _measured("models", "comparison")
+    assert list(rehearsed) == ["popular", "known authors", "people who liked the same posts", "ranker"]
+    for name in list(rehearsed)[:3]:
+        for measure in ("ndcg", "recall"):
+            assert rehearsed[name][measure] == pytest.approx(models[name][measure])
+    ranker = _measured("without-towers")["without the two towers"]
+    assert rehearsed["ranker"]["ndcg"] == pytest.approx(ranker["ndcg"])
+    assert rehearsed["ranker"]["recall"] == pytest.approx(ranker["recall"])
+
+
+def test_the_text_names_the_smallest_gains_that_the_test_can_show() -> None:
+    order, fresh = _measured("rehearsal", "order"), _measured("rehearsal", "freshness")
+    for question, gain in (
+        (
+            "1. Ranker over people who liked the same posts",
+            order["ranker"]["more_ndcg_than"]["people who liked the same posts"],
+        ),
+        ("2. Fresh data over hourly data", fresh["everything fresh"]["more_ndcg_than"]["hourly"]),
+        ("Fresh counters alone", fresh["fresh counters"]["more_ndcg_than"]["hourly"]),
+    ):
+        # A gain of 2.8 standard errors is found in four of five cases.
+        smallest = 2.8 * (gain["high"] - gain["low"]) / (2 * 1.96)
+        assert re.search(rf"\| {question} \| .* \| {smallest:.1%} \|", TEXT), question
 
 
 def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:

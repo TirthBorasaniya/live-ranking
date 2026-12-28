@@ -272,8 +272,8 @@ Friday uses 24 hours all the same, as said above. A service that keeps more days
 ## The test day
 
 One command opens Friday: `bluesky-ranker test`. It refuses to run if its report exists. The ranker learns from
-Wednesday again, with the settings above and without the two towers. `bluesky-ranker rehearse` does the same on
-Thursday.
+Wednesday again, with the settings above and without the two towers. The same test has run on Thursday as a
+[rehearsal](../results/ranker-rehearsal.json).
 
 Two questions are answered. The answer is yes if the 95% interval of the gain lies above zero:
 
@@ -287,6 +287,15 @@ posts and likes, so it now covers all fresh data.
 
 Also reported are popular posts and known authors, readers with few and with many likes apart, and both gains by the age
 of the liked post.
+
+If Friday is like Thursday, a gain of the size in the last column is found in four of five cases, and a smaller one less
+often:
+
+| Question | Gain on Thursday | Smallest gain |
+|---|---|---|
+| 1. Ranker over people who liked the same posts | +40% (+39% to +41%) | 1.8% |
+| 2. Fresh data over hourly data | +49% (+46% to +52%) | 4.4% |
+| Fresh counters alone | +1.7% (+1.1% to +2.3%) | 0.9% |
 
 The choice stays, whatever the test says. If the run stops before it writes its results, the error is fixed and it runs
 again. If a mistake is found later, the first results stay in the repository next to the corrected ones, with the
