@@ -369,3 +369,13 @@
   numbers has 4% less NDCG than the trees, and a neural network is not better than they are.
 - **Consequences.** The ranker never shows what none of the methods finds, which is half of the right answers. All four
   have to run for every reader.
+
+## 37. Prepare training data on one machine
+
+- **Context.** The ranker learns from cases, their candidates and the counters of each. One day has 3.8 million rows for
+  5% of the readers. A laptop [prepares it](results/ranker-models.json) in 23 minutes, with 6 GB for the database.
+- **Decision.** One process with DuckDB prepares one day after the other.
+- **Alternatives.** Spark would spread the work over a cluster. Without it, 90 days take a day and a half, once, and
+  each new day 23 minutes.
+- **Consequences.** There is no cluster to run. A day needs only itself and the day before it, so several machines could
+  share the days if more readers are wanted.
