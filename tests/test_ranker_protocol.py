@@ -149,6 +149,20 @@ def test_the_results_of_the_settings_day_led_to_the_chosen_settings(
     ]
 
 
+def test_the_results_of_the_settings_day_led_to_the_chosen_ranker() -> None:
+    found = json.loads((ROOT / "results" / "ranker-models.json").read_text())["result"]
+    assert found["day"] == SETTINGS_DAY.date().isoformat()
+    assert found["comparison"]["choice"] == chosen.RANKER
+    assert list(found["tried"]) == [kind.name for kind in KINDS]
+    for kind in KINDS:
+        tried = found["tried"][kind.name]
+        assert [each["settings"] for each in tried] == [
+            json.loads(json.dumps(asdict(settings))) for settings in kind.settings
+        ]
+    (best,) = (each["settings"] for each in found["tried"][chosen.RANKER] if each["chosen"])
+    assert best == json.loads(json.dumps(asdict(chosen.RANKER_SETTINGS)))
+
+
 def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:
     assert f"The networks learn from {TEACHERS_PERCENT}% of the readers on both learning days" in LINES
     assert f"Takes the first {EACH} posts of each method above" in LINES

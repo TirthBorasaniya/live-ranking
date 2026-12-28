@@ -1,0 +1,1113 @@
+{
+  "made_with": {
+    "commit": "a277c11cad1ebc0610fba523cce5597e833b8a43",
+    "started_at": "2026-12-28T16:13:55+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "day": "2026-12-10",
+    "cases": {
+      "drawn": 140265,
+      "drawn_without_earlier_likes": 18029,
+      "cases": 115673,
+      "readers": 40529,
+      "likes_in_the_hour": {
+        "right answer": 579263,
+        "older than a day": 195630,
+        "reply": 136777,
+        "written later": 128007,
+        "marked as unsafe": 51025,
+        "new language": 16802,
+        "deleted": 28
+      }
+    },
+    "rows_to_learn_from": 3806783,
+    "right_answers_among_them": 282773,
+    "right_answers_among_the_candidates": {
+      "all": 0.477606890134533,
+      "popular": 0.12662296746037638,
+      "shared": 0.3383402703089961,
+      "authors": 0.21189338866801435,
+      "towers": 0.26569105915620367,
+      "all but popular": 0.46627352342545614,
+      "all but shared": 0.3900404479485139,
+      "all but authors": 0.4195296437024288,
+      "all but towers": 0.44615312906227395,
+      "candidates_per_case": 532.693022572251
+    },
+    "tried": {
+      "logistic regression": [
+        {
+          "settings": {
+            "facts": [
+              "post_likes_10m_step",
+              "post_likes_1h_step",
+              "post_likes_24h_step",
+              "post_trend_24h_step",
+              "post_waited_24h_step",
+              "post_reposts_1h_step",
+              "post_reposts_24h_step",
+              "author_likes_1h_step",
+              "author_likes_24h_step",
+              "author_posts_1h_step",
+              "author_posts_24h_step",
+              "reader_likes_1h_step",
+              "reader_likes_24h_step",
+              "reader_author_likes_1h_step",
+              "reader_author_likes_24h_step",
+              "age_step",
+              "popular_place_step",
+              "shared_place_step",
+              "authors_place_step",
+              "towers_place_step",
+              "shared_score_step",
+              "towers_score_step"
+            ],
+            "shrinkage": 2,
+            "free": [],
+            "rare": 20
+          },
+          "ndcg": 0.1304368672943345,
+          "recall": 0.2947488301880628,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [
+              "post_likes_10m_step",
+              "post_likes_1h_step",
+              "post_likes_24h_step",
+              "post_trend_24h_step",
+              "post_waited_24h_step",
+              "post_reposts_1h_step",
+              "post_reposts_24h_step",
+              "author_likes_1h_step",
+              "author_likes_24h_step",
+              "author_posts_1h_step",
+              "author_posts_24h_step",
+              "reader_likes_1h_step",
+              "reader_likes_24h_step",
+              "reader_author_likes_1h_step",
+              "reader_author_likes_24h_step",
+              "age_step",
+              "popular_place_step",
+              "shared_place_step",
+              "authors_place_step",
+              "towers_place_step",
+              "shared_score_step",
+              "towers_score_step"
+            ],
+            "shrinkage": 8,
+            "free": [],
+            "rare": 20
+          },
+          "ndcg": 0.1303843430564898,
+          "recall": 0.2946767706996649,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [
+              "post_likes_10m_step",
+              "post_likes_1h_step",
+              "post_likes_24h_step",
+              "post_trend_24h_step",
+              "post_waited_24h_step",
+              "post_reposts_1h_step",
+              "post_reposts_24h_step",
+              "author_likes_1h_step",
+              "author_likes_24h_step",
+              "author_posts_1h_step",
+              "author_posts_24h_step",
+              "reader_likes_1h_step",
+              "reader_likes_24h_step",
+              "reader_author_likes_1h_step",
+              "reader_author_likes_24h_step",
+              "age_step",
+              "popular_place_step",
+              "shared_place_step",
+              "authors_place_step",
+              "towers_place_step",
+              "shared_score_step",
+              "towers_score_step",
+              "shared_score_step*age_step",
+              "shared_place_step*authors_place_step",
+              "towers_score_step*age_step",
+              "post_likes_1h_step*age_step",
+              "reader_author_likes_24h_step*age_step"
+            ],
+            "shrinkage": 2,
+            "free": [],
+            "rare": 20
+          },
+          "ndcg": 0.1356287083482341,
+          "recall": 0.2954444557638396,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [
+              "post_likes_10m_step",
+              "post_likes_1h_step",
+              "post_likes_24h_step",
+              "post_trend_24h_step",
+              "post_waited_24h_step",
+              "post_reposts_1h_step",
+              "post_reposts_24h_step",
+              "author_likes_1h_step",
+              "author_likes_24h_step",
+              "author_posts_1h_step",
+              "author_posts_24h_step",
+              "reader_likes_1h_step",
+              "reader_likes_24h_step",
+              "reader_author_likes_1h_step",
+              "reader_author_likes_24h_step",
+              "age_step",
+              "popular_place_step",
+              "shared_place_step",
+              "authors_place_step",
+              "towers_place_step",
+              "shared_score_step",
+              "towers_score_step",
+              "shared_score_step*age_step",
+              "shared_place_step*authors_place_step",
+              "towers_score_step*age_step",
+              "post_likes_1h_step*age_step",
+              "reader_author_likes_24h_step*age_step"
+            ],
+            "shrinkage": 8,
+            "free": [],
+            "rare": 20
+          },
+          "ndcg": 0.13569296813004914,
+          "recall": 0.2955490524364542,
+          "chosen": true
+        }
+      ],
+      "boosted trees": [
+        {
+          "settings": {
+            "facts": [],
+            "numbers": [
+              "post_likes_10m",
+              "post_likes_1h",
+              "post_likes_24h",
+              "post_trend_24h",
+              "post_waited_24h",
+              "post_reposts_1h",
+              "post_reposts_24h",
+              "author_likes_1h",
+              "author_likes_24h",
+              "author_posts_1h",
+              "author_posts_24h",
+              "reader_likes_1h",
+              "reader_likes_24h",
+              "reader_author_likes_1h",
+              "reader_author_likes_24h",
+              "age",
+              "popular_place",
+              "shared_place",
+              "authors_place",
+              "towers_place",
+              "shared_score",
+              "towers_score"
+            ],
+            "leaves": 15,
+            "rounds": 200,
+            "rare": 20
+          },
+          "ndcg": 0.13854224960019274,
+          "recall": 0.29923333724930284,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [],
+            "numbers": [
+              "post_likes_10m",
+              "post_likes_1h",
+              "post_likes_24h",
+              "post_trend_24h",
+              "post_waited_24h",
+              "post_reposts_1h",
+              "post_reposts_24h",
+              "author_likes_1h",
+              "author_likes_24h",
+              "author_posts_1h",
+              "author_posts_24h",
+              "reader_likes_1h",
+              "reader_likes_24h",
+              "reader_author_likes_1h",
+              "reader_author_likes_24h",
+              "age",
+              "popular_place",
+              "shared_place",
+              "authors_place",
+              "towers_place",
+              "shared_score",
+              "towers_score"
+            ],
+            "leaves": 15,
+            "rounds": 400,
+            "rare": 20
+          },
+          "ndcg": 0.14013888251083045,
+          "recall": 0.299796536024171,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [],
+            "numbers": [
+              "post_likes_10m",
+              "post_likes_1h",
+              "post_likes_24h",
+              "post_trend_24h",
+              "post_waited_24h",
+              "post_reposts_1h",
+              "post_reposts_24h",
+              "author_likes_1h",
+              "author_likes_24h",
+              "author_posts_1h",
+              "author_posts_24h",
+              "reader_likes_1h",
+              "reader_likes_24h",
+              "reader_author_likes_1h",
+              "reader_author_likes_24h",
+              "age",
+              "popular_place",
+              "shared_place",
+              "authors_place",
+              "towers_place",
+              "shared_score",
+              "towers_score"
+            ],
+            "leaves": 63,
+            "rounds": 200,
+            "rare": 20
+          },
+          "ndcg": 0.141000426071913,
+          "recall": 0.30089723314893085,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [],
+            "numbers": [
+              "post_likes_10m",
+              "post_likes_1h",
+              "post_likes_24h",
+              "post_trend_24h",
+              "post_waited_24h",
+              "post_reposts_1h",
+              "post_reposts_24h",
+              "author_likes_1h",
+              "author_likes_24h",
+              "author_posts_1h",
+              "author_posts_24h",
+              "reader_likes_1h",
+              "reader_likes_24h",
+              "reader_author_likes_1h",
+              "reader_author_likes_24h",
+              "age",
+              "popular_place",
+              "shared_place",
+              "authors_place",
+              "towers_place",
+              "shared_score",
+              "towers_score"
+            ],
+            "leaves": 63,
+            "rounds": 400,
+            "rare": 20
+          },
+          "ndcg": 0.14145414922532293,
+          "recall": 0.3012543045242691,
+          "chosen": true
+        }
+      ],
+      "neural network": [
+        {
+          "settings": {
+            "facts": [
+              "post_likes_10m_step",
+              "post_likes_1h_step",
+              "post_likes_24h_step",
+              "post_trend_24h_step",
+              "post_waited_24h_step",
+              "post_reposts_1h_step",
+              "post_reposts_24h_step",
+              "author_likes_1h_step",
+              "author_likes_24h_step",
+              "author_posts_1h_step",
+              "author_posts_24h_step",
+              "reader_likes_1h_step",
+              "reader_likes_24h_step",
+              "reader_author_likes_1h_step",
+              "reader_author_likes_24h_step",
+              "age_step",
+              "popular_place_step",
+              "shared_place_step",
+              "authors_place_step",
+              "towers_place_step",
+              "shared_score_step",
+              "towers_score_step"
+            ],
+            "width": 8,
+            "pairs": true,
+            "layers": [],
+            "shrinkage": 5,
+            "vector_shrinkage": 5,
+            "passes": 3,
+            "speed": 0.002,
+            "dropout": 0.0,
+            "copies": 3,
+            "rare": 20
+          },
+          "ndcg": 0.13847373020827136,
+          "recall": 0.2985443288928673,
+          "chosen": false
+        },
+        {
+          "settings": {
+            "facts": [
+              "post_likes_10m_step",
+              "post_likes_1h_step",
+              "post_likes_24h_step",
+              "post_trend_24h_step",
+              "post_waited_24h_step",
+              "post_reposts_1h_step",
+              "post_reposts_24h_step",
+              "author_likes_1h_step",
+              "author_likes_24h_step",
+              "author_posts_1h_step",
+              "author_posts_24h_step",
+              "reader_likes_1h_step",
+              "reader_likes_24h_step",
+              "reader_author_likes_1h_step",
+              "reader_author_likes_24h_step",
+              "age_step",
+              "popular_place_step",
+              "shared_place_step",
+              "authors_place_step",
+              "towers_place_step",
+              "shared_score_step",
+              "towers_score_step"
+            ],
+            "width": 8,
+            "pairs": false,
+            "layers": [
+              32
+            ],
+            "shrinkage": 5,
+            "vector_shrinkage": 5,
+            "passes": 3,
+            "speed": 0.002,
+            "dropout": 0.0,
+            "copies": 3,
+            "rare": 20
+          },
+          "ndcg": 0.14054531006088966,
+          "recall": 0.2998199018624936,
+          "chosen": true
+        }
+      ]
+    },
+    "comparison": {
+      "readers": {
+        "all": {
+          "cases": 115673,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.07051471231052696,
+                "low": 0.06897345330026138,
+                "high": 0.07212313026908204
+              },
+              "ndcg": {
+                "value": 0.01890018273669655,
+                "low": 0.01836188234189935,
+                "high": 0.01942733501305272
+              },
+              "more_ndcg_than": {}
+            },
+            "known authors": {
+              "recall": {
+                "value": 0.1644445380746702,
+                "low": 0.16230210176907767,
+                "high": 0.16654795342605921
+              },
+              "ndcg": {
+                "value": 0.0914741071524593,
+                "low": 0.08996129312117646,
+                "high": 0.0929383389706327
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 3.839853054693137,
+                  "low": 3.6903445655026776,
+                  "high": 3.9874252150112146
+                }
+              }
+            },
+            "people who liked the same posts": {
+              "recall": {
+                "value": 0.24736057976301565,
+                "low": 0.24476417509183865,
+                "high": 0.24988079430118498
+              },
+              "ndcg": {
+                "value": 0.10055876840075574,
+                "low": 0.09924117688824491,
+                "high": 0.10192763202027562
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 4.3205183146462955,
+                  "low": 4.174523982743965,
+                  "high": 4.468591191859028
+                },
+                "known authors": {
+                  "value": 0.09931401935582822,
+                  "low": 0.08219219516904444,
+                  "high": 0.11630207425757061
+                }
+              }
+            },
+            "two towers": {
+              "recall": {
+                "value": 0.1904523257633276,
+                "low": 0.18812866514425913,
+                "high": 0.1929325718398661
+              },
+              "ndcg": {
+                "value": 0.07380449199796181,
+                "low": 0.0725895865081721,
+                "high": 0.07506113506948765
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 2.9049618210655277,
+                  "low": 2.8046289611697723,
+                  "high": 3.012578633638825
+                },
+                "known authors": {
+                  "value": -0.19316521040262952,
+                  "low": -0.2056752018550964,
+                  "high": -0.1793252773061959
+                },
+                "people who liked the same posts": {
+                  "value": -0.2660561264649782,
+                  "low": -0.2765762018026248,
+                  "high": -0.2548247238416098
+                }
+              }
+            },
+            "logistic regression": {
+              "recall": {
+                "value": 0.2955490524364541,
+                "low": 0.29275567617917697,
+                "high": 0.29819957049849627
+              },
+              "ndcg": {
+                "value": 0.13569296813004922,
+                "low": 0.13405942014677358,
+                "high": 0.137411837787825
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 6.1794527079671075,
+                  "low": 5.980507897139667,
+                  "high": 6.390713922575096
+                },
+                "known authors": {
+                  "value": 0.4834030345209125,
+                  "low": 0.46966638470959526,
+                  "high": 0.4979319602908899
+                },
+                "people who liked the same posts": {
+                  "value": 0.349389717953521,
+                  "low": 0.3372649543917764,
+                  "high": 0.3616673211340977
+                },
+                "two towers": {
+                  "value": 0.838546197618927,
+                  "low": 0.8129211796106988,
+                  "high": 0.8625946869760749
+                }
+              }
+            },
+            "boosted trees": {
+              "recall": {
+                "value": 0.3012543045242688,
+                "low": 0.2983852549563808,
+                "high": 0.30386386135855575
+              },
+              "ndcg": {
+                "value": 0.14145414922532293,
+                "low": 0.1397599758733884,
+                "high": 0.14316473408722002
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 6.484274157343245,
+                  "low": 6.279317415440323,
+                  "high": 6.700145544857621
+                },
+                "known authors": {
+                  "value": 0.5463845849794656,
+                  "low": 0.5332482808012213,
+                  "high": 0.5610728804961906
+                },
+                "people who liked the same posts": {
+                  "value": 0.4066814010846601,
+                  "low": 0.39414760168260055,
+                  "high": 0.41997060762532523
+                },
+                "two towers": {
+                  "value": 0.9166062308135571,
+                  "low": 0.8907265547097969,
+                  "high": 0.9421616707751814
+                },
+                "logistic regression": {
+                  "value": 0.042457477160880906,
+                  "low": 0.038710928158545356,
+                  "high": 0.0462646548852914
+                }
+              }
+            },
+            "neural network": {
+              "recall": {
+                "value": 0.29981990186249335,
+                "low": 0.29700298673553926,
+                "high": 0.3024105012357772
+              },
+              "ndcg": {
+                "value": 0.14054531006088972,
+                "low": 0.13881036810822175,
+                "high": 0.14222475005103596
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 6.4361878939935995,
+                  "low": 6.232302522451435,
+                  "high": 6.653633410651893
+                },
+                "known authors": {
+                  "value": 0.536449104954299,
+                  "low": 0.5223716282223274,
+                  "high": 0.5513443414234132
+                },
+                "people who liked the same posts": {
+                  "value": 0.39764351031802675,
+                  "low": 0.3852850407211389,
+                  "high": 0.4108962065419632
+                },
+                "two towers": {
+                  "value": 0.9042920865137994,
+                  "low": 0.8780865679213032,
+                  "high": 0.9296764406948601
+                },
+                "logistic regression": {
+                  "value": 0.03575971546432657,
+                  "low": 0.03274681421213759,
+                  "high": 0.038770650539799716
+                },
+                "boosted trees": {
+                  "value": -0.006424973529659552,
+                  "low": -0.0091494637955263,
+                  "high": -0.0035944704910402174
+                }
+              }
+            }
+          }
+        },
+        "few likes": {
+          "cases": 29820,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.08140743148112016,
+                "low": 0.07850987629732559,
+                "high": 0.08439692860292375
+              },
+              "ndcg": {
+                "value": 0.020402456964607973,
+                "low": 0.019450417250006822,
+                "high": 0.02136947244906421
+              },
+              "more_ndcg_than": {}
+            },
+            "known authors": {
+              "recall": {
+                "value": 0.12481338076089497,
+                "low": 0.12137041177267238,
+                "high": 0.1282934281732065
+              },
+              "ndcg": {
+                "value": 0.05971801669651252,
+                "low": 0.05754789329135826,
+                "high": 0.0617959364790419
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 1.9270012332389688,
+                  "low": 1.7798343720739935,
+                  "high": 2.0771570415627174
+                }
+              }
+            },
+            "people who liked the same posts": {
+              "recall": {
+                "value": 0.16725388251780338,
+                "low": 0.16345743199793528,
+                "high": 0.17114738762866444
+              },
+              "ndcg": {
+                "value": 0.062178230206306376,
+                "low": 0.06026131995336723,
+                "high": 0.06404775611122057
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 2.047585411608347,
+                  "low": 1.9038286227170425,
+                  "high": 2.189927897487792
+                },
+                "known authors": {
+                  "value": 0.04119717374903256,
+                  "low": 0.004917356380543602,
+                  "high": 0.07781115361177035
+                }
+              }
+            },
+            "two towers": {
+              "recall": {
+                "value": 0.12377840460324455,
+                "low": 0.12031694826042834,
+                "high": 0.12722952987610112
+              },
+              "ndcg": {
+                "value": 0.036256494545672605,
+                "low": 0.03480693598134231,
+                "high": 0.03772792100551105
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 0.7770651156655566,
+                  "low": 0.6876643665704285,
+                  "high": 0.8643291699078828
+                },
+                "known authors": {
+                  "value": -0.3928717571126244,
+                  "low": -0.4187093972111035,
+                  "high": -0.36470172184901284
+                },
+                "people who liked the same posts": {
+                  "value": -0.4168940732894112,
+                  "low": -0.4380690506598368,
+                  "high": -0.39417868281071744
+                }
+              }
+            },
+            "logistic regression": {
+              "recall": {
+                "value": 0.19344706699268416,
+                "low": 0.18921790489304802,
+                "high": 0.197855626402377
+              },
+              "ndcg": {
+                "value": 0.07940236055804775,
+                "low": 0.07704054268122619,
+                "high": 0.08186366576012191
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 2.891803849692544,
+                  "low": 2.6925068789730524,
+                  "high": 3.091509545930201
+                },
+                "known authors": {
+                  "value": 0.329621527144333,
+                  "low": 0.29760913344226647,
+                  "high": 0.3632464342116164
+                },
+                "people who liked the same posts": {
+                  "value": 0.2770122323294181,
+                  "low": 0.24853441980382537,
+                  "high": 0.3071901209913136
+                },
+                "two towers": {
+                  "value": 1.1900175831401447,
+                  "low": 1.10548259242378,
+                  "high": 1.2734436782620289
+                }
+              }
+            },
+            "boosted trees": {
+              "recall": {
+                "value": 0.19986650895896493,
+                "low": 0.19573585232739282,
+                "high": 0.20391610391878323
+              },
+              "ndcg": {
+                "value": 0.08714566752634152,
+                "low": 0.0846960131750569,
+                "high": 0.08980991766392728
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 3.271332010527586,
+                  "low": 3.0710802020179453,
+                  "high": 3.483887931222173
+                },
+                "known authors": {
+                  "value": 0.45928603036528415,
+                  "low": 0.4300570296606717,
+                  "high": 0.491235054392831
+                },
+                "people who liked the same posts": {
+                  "value": 0.4015462845628379,
+                  "low": 0.3719462657922562,
+                  "high": 0.43198020131318826
+                },
+                "two towers": {
+                  "value": 1.4035877880185963,
+                  "low": 1.3148794678539786,
+                  "high": 1.4947507442640373
+                },
+                "logistic regression": {
+                  "value": 0.09751985852653527,
+                  "low": 0.08448771962044198,
+                  "high": 0.1102003901850283
+                }
+              }
+            },
+            "neural network": {
+              "recall": {
+                "value": 0.20083499568501179,
+                "low": 0.1968757495457819,
+                "high": 0.20502713201798684
+              },
+              "ndcg": {
+                "value": 0.08584556901779387,
+                "low": 0.08336403622121108,
+                "high": 0.0884416939136025
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 3.207609366200831,
+                  "low": 3.0007136677890136,
+                  "high": 3.4217280992335595
+                },
+                "known authors": {
+                  "value": 0.4375154060132607,
+                  "low": 0.4079633895001073,
+                  "high": 0.46944350383496436
+                },
+                "people who liked the same posts": {
+                  "value": 0.38063706112186935,
+                  "low": 0.3496384108807562,
+                  "high": 0.4133048442508715
+                },
+                "two towers": {
+                  "value": 1.3677294259557693,
+                  "low": 1.2795251109162442,
+                  "high": 1.457299746957047
+                },
+                "logistic regression": {
+                  "value": 0.08114630867977485,
+                  "low": 0.07101846653622479,
+                  "high": 0.091771972591973
+                },
+                "boosted trees": {
+                  "value": -0.014918682080835034,
+                  "low": -0.02262728176002018,
+                  "high": -0.006641207116698117
+                }
+              }
+            }
+          }
+        },
+        "many likes": {
+          "cases": 85853,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.06673125820097815,
+                "low": 0.06492554109985661,
+                "high": 0.06859764518064672
+              },
+              "ndcg": {
+                "value": 0.01837838597390066,
+                "low": 0.01774907379411443,
+                "high": 0.01903771551117308
+              },
+              "more_ndcg_than": {}
+            },
+            "known authors": {
+              "recall": {
+                "value": 0.1782099406942266,
+                "low": 0.17552076447410797,
+                "high": 0.18087519336051136
+              },
+              "ndcg": {
+                "value": 0.10250420065409967,
+                "low": 0.10062713912082952,
+                "high": 0.10425001408779591
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 4.5774321422820785,
+                  "low": 4.379763465131166,
+                  "high": 4.782310318886892
+                }
+              }
+            },
+            "people who liked the same posts": {
+              "recall": {
+                "value": 0.27518467108017647,
+                "low": 0.27217751264880374,
+                "high": 0.27816888181666954
+              },
+              "ndcg": {
+                "value": 0.11388978361232074,
+                "low": 0.11223924798372861,
+                "high": 0.11555199371978958
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 5.196941547209685,
+                  "low": 4.998335620219511,
+                  "high": 5.406236706233706
+                },
+                "known authors": {
+                  "value": 0.11107430608274986,
+                  "low": 0.09254537699464173,
+                  "high": 0.12967557112236464
+                }
+              }
+            },
+            "two towers": {
+              "recall": {
+                "value": 0.21361070495792356,
+                "low": 0.21073647853862246,
+                "high": 0.21658198873530132
+              },
+              "ndcg": {
+                "value": 0.0868463342635467,
+                "low": 0.08526439328127726,
+                "high": 0.08842224460071665
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 3.7254603525509853,
+                  "low": 3.581845849499149,
+                  "high": 3.8823547909702203
+                },
+                "known authors": {
+                  "value": -0.15275341196396847,
+                  "low": -0.16641564774040518,
+                  "high": -0.13690834722353445
+                },
+                "people who liked the same posts": {
+                  "value": -0.23745281175377045,
+                  "low": -0.24919873013972713,
+                  "high": -0.22519733096271535
+                }
+              }
+            },
+            "logistic regression": {
+              "recall": {
+                "value": 0.33101294077970583,
+                "low": 0.32772467718075815,
+                "high": 0.33407035830579157
+              },
+              "ndcg": {
+                "value": 0.15524482907605094,
+                "low": 0.1531239612028737,
+                "high": 0.15724382820364147
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 7.447141620407569,
+                  "low": 7.168828006382966,
+                  "high": 7.7403179895396175
+                },
+                "known authors": {
+                  "value": 0.5145216301907909,
+                  "low": 0.4992120360897747,
+                  "high": 0.5304933245811463
+                },
+                "people who liked the same posts": {
+                  "value": 0.3631146196967256,
+                  "low": 0.3500192517397379,
+                  "high": 0.37669300003243583
+                },
+                "two towers": {
+                  "value": 0.7875806779010381,
+                  "low": 0.7626234414028153,
+                  "high": 0.8121470614827038
+                }
+              }
+            },
+            "boosted trees": {
+              "recall": {
+                "value": 0.33647012766099527,
+                "low": 0.33316131070228094,
+                "high": 0.33965512169322887
+              },
+              "ndcg": {
+                "value": 0.16031754274987786,
+                "low": 0.15816835367982793,
+                "high": 0.16244159430822616
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 7.723156809175001,
+                  "low": 7.426553029834954,
+                  "high": 8.029626867394056
+                },
+                "known authors": {
+                  "value": 0.5640094915804404,
+                  "low": 0.5489242664720764,
+                  "high": 0.5803841374683073
+                },
+                "people who liked the same posts": {
+                  "value": 0.4076551703320167,
+                  "low": 0.3932083751193963,
+                  "high": 0.42242038678507365
+                },
+                "two towers": {
+                  "value": 0.8459909000116582,
+                  "low": 0.8198317540341257,
+                  "high": 0.8720029362219105
+                },
+                "logistic regression": {
+                  "value": 0.03267557253930761,
+                  "low": 0.028980083487971455,
+                  "high": 0.03623126223592842
+                }
+              }
+            },
+            "neural network": {
+              "recall": {
+                "value": 0.3342011104657162,
+                "low": 0.3309197935481119,
+                "high": 0.33735522564586534
+              },
+              "ndcg": {
+                "value": 0.15954460278106386,
+                "low": 0.15735800820094878,
+                "high": 0.16164123708846195
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 7.681099798841685,
+                  "low": 7.395757563392272,
+                  "high": 7.985840142434328
+                },
+                "known authors": {
+                  "value": 0.5564689228634345,
+                  "low": 0.5407697111738611,
+                  "high": 0.572019449561024
+                },
+                "people who liked the same posts": {
+                  "value": 0.4008684336792798,
+                  "low": 0.38659611851613673,
+                  "high": 0.415398390329283
+                },
+                "two towers": {
+                  "value": 0.8370908125713706,
+                  "low": 0.8104783800337786,
+                  "high": 0.8625576641715241
+                },
+                "logistic regression": {
+                  "value": 0.02769672736028163,
+                  "low": 0.02453114766644626,
+                  "high": 0.03070046870469678
+                },
+                "boosted trees": {
+                  "value": -0.004821306237333771,
+                  "low": -0.0075622759243596125,
+                  "high": -0.002021233163830512
+                }
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "method": "known authors",
+          "than": "popular",
+          "better_by": {
+            "value": 3.839853054693137,
+            "low": 3.6903445655026776,
+            "high": 3.9874252150112146
+          },
+          "replaces": true
+        },
+        {
+          "method": "people who liked the same posts",
+          "than": "known authors",
+          "better_by": {
+            "value": 0.09931401935582822,
+            "low": 0.08219219516904444,
+            "high": 0.11630207425757061
+          },
+          "replaces": true
+        },
+        {
+          "method": "two towers",
+          "than": "people who liked the same posts",
+          "better_by": {
+            "value": -0.2660561264649782,
+            "low": -0.2765762018026248,
+            "high": -0.2548247238416098
+          },
+          "replaces": false
+        },
+        {
+          "method": "logistic regression",
+          "than": "people who liked the same posts",
+          "better_by": {
+            "value": 0.349389717953521,
+            "low": 0.3372649543917764,
+            "high": 0.3616673211340977
+          },
+          "replaces": true
+        },
+        {
+          "method": "boosted trees",
+          "than": "logistic regression",
+          "better_by": {
+            "value": 0.042457477160880906,
+            "low": 0.038710928158545356,
+            "high": 0.0462646548852914
+          },
+          "replaces": true
+        },
+        {
+          "method": "neural network",
+          "than": "boosted trees",
+          "better_by": {
+            "value": -0.006424973529659552,
+            "low": -0.0091494637955263,
+            "high": -0.0035944704910402174
+          },
+          "replaces": false
+        }
+      ],
+      "choice": "boosted trees"
+    },
+    "seconds": {
+      "loading two days": 74.0,
+      "finding candidates and counting": 1317.3,
+      "learning all models": 855.4,
+      "the methods of the first step on the settings day": 1050.1,
+      "all models on the settings day": 2696.5
+    }
+  }
+}
