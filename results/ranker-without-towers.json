@@ -1,0 +1,153 @@
+{
+  "made_with": {
+    "commit": "7af212cadb5c74cfb69fddcc1acd85e76697b898",
+    "started_at": "2026-12-28T19:46:38+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "day": "2026-12-10",
+    "cases": {
+      "drawn": 140265,
+      "drawn_without_earlier_likes": 18029,
+      "cases": 115673,
+      "readers": 40529,
+      "likes_in_the_hour": {
+        "right answer": 579263,
+        "older than a day": 195630,
+        "reply": 136777,
+        "written later": 128007,
+        "marked as unsafe": 51025,
+        "new language": 16802,
+        "deleted": 28
+      }
+    },
+    "numbers": {
+      "with the two towers": 22,
+      "without the two towers": 20
+    },
+    "right_answers_among_the_candidates": {
+      "with the two towers": 0.477606890134533,
+      "without the two towers": 0.44615312906227395
+    },
+    "readers": {
+      "all": {
+        "cases": 115673,
+        "methods": {
+          "with the two towers": {
+            "recall": {
+              "value": 0.3012543045242688,
+              "low": 0.2983852549563808,
+              "high": 0.30386386135855575
+            },
+            "ndcg": {
+              "value": 0.14145414922532293,
+              "low": 0.1397599758733884,
+              "high": 0.14316473408722002
+            },
+            "more_ndcg_than": {}
+          },
+          "without the two towers": {
+            "recall": {
+              "value": 0.2964656105520926,
+              "low": 0.29362694800713446,
+              "high": 0.29912497572370234
+            },
+            "ndcg": {
+              "value": 0.14095153068912147,
+              "low": 0.1391904367692455,
+              "high": 0.14263224484142886
+            },
+            "more_ndcg_than": {
+              "with the two towers": {
+                "value": -0.0035532258258527865,
+                "low": -0.00606927120650648,
+                "high": -0.0012469037103653537
+              }
+            }
+          }
+        }
+      },
+      "few likes": {
+        "cases": 29820,
+        "methods": {
+          "with the two towers": {
+            "recall": {
+              "value": 0.19986650895896493,
+              "low": 0.19573585232739282,
+              "high": 0.20391610391878323
+            },
+            "ndcg": {
+              "value": 0.08714566752634152,
+              "low": 0.0846960131750569,
+              "high": 0.08980991766392728
+            },
+            "more_ndcg_than": {}
+          },
+          "without the two towers": {
+            "recall": {
+              "value": 0.19648667036670492,
+              "low": 0.19239609634591576,
+              "high": 0.20081124209866621
+            },
+            "ndcg": {
+              "value": 0.08734549772301625,
+              "low": 0.08488724959098735,
+              "high": 0.08994742836852672
+            },
+            "more_ndcg_than": {
+              "with the two towers": {
+                "value": 0.0022930594526036283,
+                "low": -0.004510678610937904,
+                "high": 0.008328152728738894
+              }
+            }
+          }
+        }
+      },
+      "many likes": {
+        "cases": 85853,
+        "methods": {
+          "with the two towers": {
+            "recall": {
+              "value": 0.33647012766099527,
+              "low": 0.33316131070228094,
+              "high": 0.33965512169322887
+            },
+            "ndcg": {
+              "value": 0.16031754274987786,
+              "low": 0.15816835367982793,
+              "high": 0.16244159430822616
+            },
+            "more_ndcg_than": {}
+          },
+          "without the two towers": {
+            "recall": {
+              "value": 0.33119208483171275,
+              "low": 0.32790877923201905,
+              "high": 0.3343795405945788
+            },
+            "ndcg": {
+              "value": 0.15957093715190407,
+              "low": 0.15740589246410006,
+              "high": 0.16168834196753717
+            },
+            "more_ndcg_than": {
+              "with the two towers": {
+                "value": -0.004657042424475241,
+                "low": -0.007367507835084236,
+                "high": -0.0020075824800467393
+              }
+            }
+          }
+        }
+      }
+    },
+    "loss": {
+      "value": 0.0035532258258527865,
+      "low": 0.0012469037103653537,
+      "high": 0.00606927120650648
+    },
+    "left_out": true
+  }
+}

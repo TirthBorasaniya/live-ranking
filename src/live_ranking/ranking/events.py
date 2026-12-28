@@ -120,13 +120,18 @@ FROM likes
 """
 
 
-def load(con: duckdb.DuckDBPyConnection, store: Store, start: datetime, end: datetime) -> None:
+def load(
+    con: duckdb.DuckDBPyConnection, store: Store, start: datetime, end: datetime, *, sealed: bool = True
+) -> None:
     """Create ``posts``, ``likes``, ``reposts`` and ``events`` from the hours in [start, end), hour by hour.
 
     The purge removes undone likes and deleted posts from storage. They are therefore also missing for the
     time before they were undone or deleted, although a live counter had them then.
+
+    Raises if these hours belong to the test day. Only the final test may say that it is not ``sealed``.
     """
-    check_open(start, end)
+    if sealed:
+        check_open(start, end)
     for name in ("deletes", "account_events"):
         con.register(name, store.stored(name, start, end))
     run(con, _SETUP)

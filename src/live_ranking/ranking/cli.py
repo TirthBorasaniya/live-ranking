@@ -10,7 +10,7 @@ from typing import Any, Final
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable
 from live_ranking.features import parity, stream
-from live_ranking.ranking import choose, text
+from live_ranking.ranking import choose, final, text
 from live_ranking.ranking.descriptions import describe
 from live_ranking.ranking.protocol import HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY, Sealed
 from live_ranking.storage.store import Store
@@ -29,6 +29,7 @@ class Usage(Exception):
 EXPECTED: Final = (
     Usage,
     Sealed,
+    final.Refused,
     HourUnavailable,
     results.NotReproducible,
     text.ModelProblem,
@@ -69,6 +70,10 @@ def _describe(store: Store, options: argparse.Namespace) -> dict[str, Any]:
     return {"bytes_of_the_text_model": size, "described_posts": described}
 
 
+def _test(store: Store, options: argparse.Namespace) -> dict[str, Any]:
+    return final.run(store, options.write)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bluesky-ranker", description=__doc__)
     data = os.environ.get(DATA_VARIABLE)
@@ -84,7 +89,9 @@ def _parser() -> argparse.ArgumentParser:
         ("towers", _of_folder(choose.two_towers), "teach the two towers and choose their settings"),
         ("ranker", _of_folder(choose.second_step), "choose the model of the ranker and compare all methods"),
         ("without-towers", _of_folder(choose.without_towers), "test whether the ranker needs the towers"),
-        ("freshness", _of_folder(choose.freshness), "compare fresh with hourly counters (needs Java)"),
+        ("freshness", _of_store(choose.freshness), "compare fresh with hourly counters (needs Java)"),
+        ("rehearse", _of_store(final.rehearse), "do the final test on the settings day (needs Java)"),
+        ("test", _test, "open the test day, once (needs Java and --write)"),
     ):
         commands.add_parser(name, help=about, description=about).set_defaults(run=run)
     return parser

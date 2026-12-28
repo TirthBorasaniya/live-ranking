@@ -82,8 +82,10 @@ _DATABASE: Final[dict[str, str | bool | int | float | list[str]]] = {
 
 
 @contextmanager
-def loaded(store: Store, start: datetime, end: datetime) -> Iterator[duckdb.DuckDBPyConnection]:
-    """Open a database in memory with the posts and likes of the hours in [start, end)."""
+def loaded(
+    store: Store, start: datetime, end: datetime, *, sealed: bool = True
+) -> Iterator[duckdb.DuckDBPyConnection]:
+    """Open a database in memory with the posts and likes of the hours in [start, end), as ``load`` does."""
     if missing := missing_hours(store.ledger(), start, end):
         raise HourUnavailable(f"{len(missing)} hours from {start:%d %B} on have not been collected")
     with (
@@ -94,7 +96,7 @@ def loaded(store: Store, start: datetime, end: datetime) -> Iterator[duckdb.Duck
         # Two days take 1.6 GB this way, and 2.5 GB otherwise.
         con.execute("ATTACH ':memory:' AS days (COMPRESS)")
         con.execute("USE days")
-        load(con, store, start, end)
+        load(con, store, start, end, sealed=sealed)
         yield con
 
 
@@ -336,26 +338,30 @@ def rank_with(
     return shares | {"candidates_per_case": number / drawn}
 
 
-def freshness(store: Store, folder: Path) -> dict[str, Any]:
-    """Let the chosen ranker learn from fresh and from hourly counters, and compare both."""
+def three_rankers(store: Store) -> tuple[dict[str, Model], fresh.Replay]:
+    """Let the chosen ranker learn three times on the second learning day, each time from what one side knows.
+
+    The hourly one is the ranker that is compared with the other methods.
+    """
     day = LEARNING_DAYS[-1]
     kind = next(each for each in KINDS if each.name == chosen.RANKER)
     with loaded(store, day - DAY, day + DAY) as con:
         cases.draw(con, day)
-        found = sources(folder, LEARNED_ON_THE_FIRST_DAY, (day - DAY, day))
-        replay = fresh.collect(con, found, others=OTHERS)
-        ((asked,),) = con.execute("SELECT count(*) FROM fresh_counters").fetchall()
-        models = fresh.learn(con, kind, chosen.RANKER_SETTINGS)
+        replay = fresh.collect(con, chosen.SOURCES, others=OTHERS)
+        return fresh.learn(con, kind, chosen.RANKER_SETTINGS), replay
+
+
+def freshness(store: Store) -> dict[str, Any]:
+    """Let the chosen ranker learn from fresh and from hourly counters, and compare both."""
+    models, replay = three_rankers(store)
     with loaded(store, SETTINGS_DAY - DAY, SETTINGS_DAY + DAY) as con:
         told = cases.draw(con, SETTINGS_DAY, percent=FRESH_PERCENT)
-        found = sources(folder, LEARNED_ON_THE_FIRST_DAY, (SETTINGS_DAY - DAY, SETTINGS_DAY))
-        replay += fresh.rank(con, found, models)
+        replay += fresh.rank(con, chosen.SOURCES, models)
         return {
             "day": SETTINGS_DAY.date().isoformat(),
-            "ranker": {"kind": kind.name, "settings": asdict(chosen.RANKER_SETTINGS)},
+            "ranker": {"kind": chosen.RANKER, "settings": asdict(chosen.RANKER_SETTINGS)},
             "cases": told,
             "percent_of_the_readers": FRESH_PERCENT,
-            "posts_to_learn_from": asked,
             "events_too_late_for_the_job": replay.late,
             "values_of_the_job_compared_with_sql": replay.compared,
             "comparison": compare(con, fresh.SIDES),

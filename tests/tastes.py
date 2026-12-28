@@ -1,17 +1,24 @@
 """A made-up network in which it is known why people like posts."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, cast
 
 import duckdb
 import numpy as np
 import pyarrow as pa
+import pytest
 from numpy.typing import NDArray
 
-from live_ranking.events import to_us
+from live_ranking.events import Event, to_us
+from live_ranking.ranking import cases, choose
 from live_ranking.ranking.descriptions import SCALE, WIDTH, Descriptions
 from live_ranking.ranking.events import _EVENTS, NEVER, run
-from live_ranking.ranking.protocol import HOUR_US
+from live_ranking.ranking.protocol import HISTORY_DAY, HOUR_US
+from live_ranking.storage.store import Store
+from tests.memory import MemoryStore
 
 TASTES = 10
 
@@ -76,3 +83,34 @@ class Tastes:
         text = subjects[np.arange(count) % TASTES] + random.normal(0, 0.05, (count, WIDTH))
         whole = np.clip(np.rint(text * SCALE), -127, 127).astype(np.int8)
         return Descriptions(np.arange(count, dtype=np.uint64), np.zeros(count, np.uint8), whole)
+
+
+@contextmanager
+def standing_in(
+    tastes: Tastes, end: datetime, loads: list[tuple[datetime, datetime, bool]] | None = None
+) -> Iterator[Store]:
+    """Put made-up days from the history day to ``end`` in the place of the sample.
+
+    Every reader is drawn, and cases begin in three hours only. ``loads`` gets the hours that are loaded, and
+    whether the test day was sealed then.
+    """
+
+    def load(con: Any, store: Store, start: datetime, end: datetime, *, sealed: bool = True) -> None:
+        if loads is not None:
+            loads.append((start, end, sealed))
+        tastes.fill(con, HISTORY_DAY)
+        for table in ("posts", "likes"):
+            con.execute(f"DELETE FROM {table} WHERE since_us NOT BETWEEN ? AND ?", [to_us(start), to_us(end)])
+
+    def draw(con: Any, day: datetime, **_: int) -> dict[str, Any]:
+        return cases_draw(con, day, percent=100)
+
+    cases_draw = cases.draw
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(choose, "load", load)
+        patch.setattr(cases, "draw", draw)
+        patch.setattr(cases, "CASE_HOURS", range(12, 15))
+        patch.setitem(choose._DATABASE, "threads", 1)
+        yield cast(
+            Store, MemoryStore([Event(1, to_us(day), "did:x", "account") for day in (HISTORY_DAY, end)])
+        )

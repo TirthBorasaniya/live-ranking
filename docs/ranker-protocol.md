@@ -7,7 +7,7 @@ before the settings day was used for it. The last day is a sealed test. It is op
 
 1. Does a personal order of posts show readers earlier what they like than the feed of popular posts does? Is it enough
    to follow the people who liked the same posts, or does a learned ranker do better?
-2. Do counters that are updated in seconds rank better than hourly ones?
+2. Does data that is updated in seconds rank better than hourly data? How much of this do the counters bring?
 
 ## Days
 
@@ -166,8 +166,8 @@ The chosen ranker learns three times, from the same cases on Wednesday. Each one
 | **Fresh counters** | Last stored hour | One minute before the case, from the Flink job |
 | Everything fresh | Shared likes and known authors one minute before the case | One minute before the case, from the Flink job |
 
-The first two order the same posts, and only their counters differ. This answers the question. The third also finds posts
-that are too new for an hourly job, as a reader would notice it.
+The first two order the same posts, and only their counters differ. This shows what fresh counters bring alone. The third
+also finds posts that are too new for an hourly job, as a reader would notice it.
 
 The Flink job gets each event and request up to a minute late and in random order. It therefore answers for 60 seconds
 before the case. The gain is also shown by the age of the liked post. Fresh counters differ for every case, so this part
@@ -216,10 +216,22 @@ shared likes, so longer lists would hardly have closed the gap.
 these moments, 52% are right answers. Another 18% went to posts older than a day, 12% to replies, 12% to posts that were
 written after the moment, 5% to posts marked as unsafe, and 2% to posts in a language that was new for the reader.
 
+### The ranker without the two towers
+
+| Ranker | NDCG at 30 | Recall at 100 | Right answers that it can find | Numbers |
+|---|---|---|---|---|
+| With the two towers | 0.1415 | 30.1% | 47.8% | 22 |
+| Without them | 0.1410 | 29.6% | 44.6% | 20 |
+
+Without the towers, the ranker has 0.4% (0.1% to 0.6%) [less NDCG](../results/ranker-without-towers.json). Readers with
+many likes lose 0.5% (0.2% to 0.7%). For those with few likes, the difference is within chance. This is less than 2%, so
+**the towers are left out**. The ranker takes posts from three methods and knows 20 numbers. No text has to be turned
+into a vector any more.
+
 ### Fresh against hourly
 
-This part has 23,122 cases of 8,197 readers. Its [results](../results/ranker-freshness.json) for the ranker with boosted
-trees:
+This part has 23,122 cases of 8,197 readers. Its [results](../results/ranker-freshness.json) are those of the boosted
+trees that still knew the two towers:
 
 | Ranker | NDCG at 30 | Recall at 100 | NDCG over hourly |
 |---|---|---|---|
@@ -259,21 +271,22 @@ Friday uses 24 hours all the same, as said above. A service that keeps more days
 
 ## The test day
 
-The test runs once, from committed code, with the settings above and with models that learn from the same days as for
-Thursday. Friday's cases are drawn in the same way. All methods and the three rankers are measured and reported, for all
-readers and for those with few and with many likes. Two questions are answered:
+One command opens Friday: `bluesky-ranker test`. It refuses to run if its report exists. The ranker learns from
+Wednesday again, with the settings above and without the two towers. `bluesky-ranker rehearse` does the same on
+Thursday.
 
-1. Does the ranker have more NDCG than people who liked the same posts?
-2. Do fresh counters have more NDCG than hourly ones?
+Two questions are answered. The answer is yes if the 95% interval of the gain lies above zero:
 
-The answer is yes if the 95% interval of the gain lies above zero. If Friday is like Thursday, a gain of the size in the
-last column is found in four of five cases, and a smaller one less often:
+1. **Does the ranker have more NDCG than the best simple method?** By Thursday's results, that is people who liked the
+   same posts.
+2. **Does fresh data bring more NDCG than hourly data?** The ranker with everything fresh is compared with the hourly
+   one. What fresh counters bring alone is reported next to it.
 
-| Question | Gain on Thursday | Smallest gain |
-|---|---|---|
-| Ranker over people who liked the same posts | +41% (+39% to +42%) | 1.8% |
-| Fresh counters over hourly | +1.5% (+0.8% to +2.1%) | 0.9% |
-| Everything fresh over hourly | +48.3% (+45.4% to +51.5%) | 4.4% |
+Before Thursday, the second question was about counters only. Thursday showed that most of the gain comes from newer
+posts and likes, so it now covers all fresh data.
+
+Also reported are popular posts and known authors, readers with few and with many likes apart, and both gains by the age
+of the liked post.
 
 The choice stays, whatever the test says. If the run stops before it writes its results, the error is fixed and it runs
 again. If a mistake is found later, the first results stay in the repository next to the corrected ones, with the

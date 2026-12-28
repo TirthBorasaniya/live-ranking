@@ -367,8 +367,8 @@
   likes alone.
 - **Alternatives.** The shared likes alone are one query and learn nothing. A logistic regression with five pairs of
   numbers has 4% less NDCG than the trees, and a neural network is not better than they are.
-- **Consequences.** The ranker never shows what none of the methods finds, which is half of the right answers. All four
-  have to run for every reader.
+- **Consequences.** The ranker never shows what none of the methods finds, which is half of the right answers. All of
+  them have to run for every reader. Decision 38 therefore asks whether each is worth it.
 
 ## 37. Prepare training data on one machine
 
@@ -379,3 +379,15 @@
   each new day 23 minutes.
 - **Consequences.** There is no cluster to run. A day needs only itself and the day before it, so several machines could
   share the days if more readers are wanted.
+
+## 38. Leave the two towers out of the ranker
+
+- **Context.** The towers are the most complex part of the ranker: two networks that learn, a vector for every text, and
+  a search among all posts for every reader. On their own, they are behind the shared likes.
+- **Decision.** The ranker orders popular posts, posts by known authors and shared likes. It does without the towers if
+  this costs less than 2% of its NDCG, a limit that was set before the
+  [comparison](docs/ranker-protocol.md#the-ranker-without-the-two-towers). It costs 0.4%.
+- **Alternatives.** With the towers, the methods find 48% of the right answers instead of 45%. Hardly any of these posts
+  get to the first places, so readers would not notice.
+- **Consequences.** No network has to learn, and no text model has to run. A post without a like can only be found for
+  readers who know its author.

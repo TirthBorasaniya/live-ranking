@@ -44,7 +44,16 @@ from live_ranking.ranking.protocol import (
     WORTH_KEEPING,
     Sealed,
 )
-from live_ranking.ranking.ranker import AUTHORS, COUNTER_NAMES, EACH, FACTS, NUMBERS, SHARED, numbers_from
+from live_ranking.ranking.ranker import (
+    AUTHORS,
+    COUNTER_NAMES,
+    EACH,
+    FACTS,
+    NUMBERS,
+    SHARED,
+    TOWERS,
+    numbers_from,
+)
 from live_ranking.storage.store import HOUR, Store
 from tests.memory import MemoryStore
 
@@ -69,6 +78,7 @@ def test_nothing_reads_the_test_day() -> None:
         with pytest.raises(Sealed, match="11 December 2026 is the test day"):
             load(con, store, start, end)
     load(con, store, TEST_DAY + DAY, TEST_DAY + DAY + HOUR)
+    load(con, store, TEST_DAY, TEST_DAY + DAY, sealed=False)
 
 
 def test_the_days_follow_each_other_and_no_case_ends_in_the_next_day() -> None:
@@ -169,7 +179,17 @@ def test_the_results_of_the_settings_day_led_to_the_chosen_ranker() -> None:
             json.loads(json.dumps(asdict(settings))) for settings in kind.settings
         ]
     (best,) = (each["settings"] for each in found["tried"][chosen.RANKER] if each["chosen"])
-    assert best == json.loads(json.dumps(asdict(chosen.RANKER_SETTINGS)))
+    settings = asdict(chosen.RANKER_SETTINGS) | {"numbers": NUMBERS}
+    assert best == json.loads(json.dumps(settings))
+
+
+def test_the_ranker_does_without_the_towers_if_it_loses_little() -> None:
+    found = json.loads((ROOT / "results" / "ranker-without-towers.json").read_text())["result"]
+    assert found["day"] == SETTINGS_DAY.date().isoformat()
+    ndcg = [each["ndcg"]["value"] for each in found["readers"]["all"]["methods"].values()]
+    assert found["left_out"] == (1 - ndcg[1] / ndcg[0] < WORTH_KEEPING) == (TOWERS not in chosen.SOURCES)
+    assert chosen.SOURCES == {SHARED: chosen.SHARED_LIKES, AUTHORS: chosen.KNOWN_AUTHORS}
+    assert chosen.RANKER_SETTINGS.numbers == numbers_from([POPULAR, SHARED, AUTHORS])
 
 
 def test_the_text_names_the_results_of_the_settings_day() -> None:
@@ -182,15 +202,6 @@ def test_the_text_names_the_results_of_the_settings_day() -> None:
         ndcg, recall = (measured[measure]["value"] for measure in ("ndcg", "recall"))
         row = rf"\| (\*\*)?(ranker: )?{name}( \(chosen\)\*\*)? \| {ndcg:.4f} \| {recall:.1%} \|"
         assert len(re.findall(row, TEXT, re.IGNORECASE)) == 1, name
-    for question, name, than in (
-        ("Ranker over people who liked the same posts", chosen.RANKER, "people who liked the same posts"),
-        ("Fresh counters over hourly", "fresh counters", "hourly"),
-        ("Everything fresh over hourly", "everything fresh", "hourly"),
-    ):
-        gain = methods[name]["more_ndcg_than"][than]
-        # A gain of 2.8 standard errors is found in four of five cases.
-        smallest = 2.8 * (gain["high"] - gain["low"]) / (2 * 1.96)
-        assert re.search(rf"\| {question} \| .* \| {smallest:.1%} \|", TEXT), question
 
 
 def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:

@@ -5,17 +5,17 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
 import pytest
 
-from live_ranking.events import Event, HourUnavailable, to_us
+from live_ranking.events import HourUnavailable
 from live_ranking.learning import logistic, trees
 from live_ranking.learning.facts import Floats
 from live_ranking.learning.kinds import Kind
-from live_ranking.ranking import cases, choose, chosen, cli, towers
+from live_ranking.ranking import choose, chosen, cli, towers
 from live_ranking.ranking.choose import one_after_the_other
 from live_ranking.ranking.freshness import SIDES
 from live_ranking.ranking.methods import CHOICES, Method
@@ -23,8 +23,7 @@ from live_ranking.ranking.protocol import DAY, HISTORY_DAY, LEARNING_DAYS, SETTI
 from live_ranking.ranking.ranker import FACTS, NUMBERS
 from live_ranking.storage.store import Store
 from tests.flink import needs_job
-from tests.memory import MemoryStore
-from tests.tastes import Tastes
+from tests.tastes import Tastes, standing_in
 
 
 @dataclass(frozen=True)
@@ -57,24 +56,9 @@ def tastes() -> Tastes:
 
 @pytest.fixture(scope="module")
 def made_up(tastes: Tastes) -> Iterator[Store]:
-    """Four days up to the settings day, in which readers have tastes. Cases begin in three hours only."""
-
-    def load(con: Any, store: Store, start: datetime, end: datetime) -> None:
-        tastes.fill(con, HISTORY_DAY)
-        for table in ("posts", "likes"):
-            con.execute(f"DELETE FROM {table} WHERE since_us NOT BETWEEN ? AND ?", [to_us(start), to_us(end)])
-
-    def draw(con: Any, day: datetime, **_: int) -> dict[str, Any]:
-        return cases_draw(con, day, percent=100)
-
-    days = [Event(1, to_us(day), "did:x", "account") for day in (HISTORY_DAY, SETTINGS_DAY + DAY)]
-    cases_draw = cases.draw
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(choose, "load", load)
-        patch.setattr(cases, "draw", draw)
-        patch.setattr(cases, "CASE_HOURS", range(12, 15))
-        patch.setitem(choose._DATABASE, "threads", 1)
-        yield cast(Store, MemoryStore(days))
+    """Four days up to the settings day, in which readers have tastes."""
+    with standing_in(tastes, SETTINGS_DAY + DAY) as store:
+        yield store
 
 
 @pytest.fixture(scope="module")
@@ -221,10 +205,8 @@ def test_the_other_ranker_knows_nothing_from_the_towers(
 
 
 @needs_job
-def test_fresh_counters_are_compared_with_hourly_ones(
-    taught: dict[str, Any], made_up: Store, folder: Path
-) -> None:
-    found = choose.freshness(made_up, folder)
+def test_fresh_counters_are_compared_with_hourly_ones(made_up: Store) -> None:
+    found = choose.freshness(made_up)
     assert list(found["comparison"]["readers"]["all"]["methods"]) == list(SIDES)
     assert found["events_too_late_for_the_job"] == 0
     assert found["values_of_the_job_compared_with_sql"] > 100

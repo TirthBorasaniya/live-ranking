@@ -171,7 +171,7 @@ click model gets and which days it may learn from. Models for the Bluesky feed w
 ## Order for one reader
 
 `ranking` compares ways to order posts for a single reader, by a [protocol](ranker-protocol.md) that also has the
-results of the day that chose the settings. Four methods find posts, and boosted trees order them. The feed does not use
+results. Popular posts, known authors and shared likes find posts, and boosted trees order them. The feed does not use
 this yet.
 
 | Part | Does |
@@ -181,9 +181,10 @@ this yet.
 | `methods` | Finds and orders the posts that a case offers: by popularity, by known authors, or by people with the same likes |
 | `text`, `descriptions` | Turn the text of posts into vectors, once for each day |
 | `towers` | Two networks that turn posts and readers into vectors. The product says how they fit. |
-| `ranker` | Puts together what the methods find, adds the counters, and orders everything by a model |
+| `ranker` | Puts together what the methods find, adds the counters, and orders everything by a model. It does without the towers. |
 | `freshness` | Compares counters from the Flink job with hourly ones |
 | `choose`, `compare` | Choose the settings of each method, and measure the orders by recall and NDCG |
+| `final` | The test on the last day, and its rehearsal on the day before |
 
 - **Every row stands for a period,** from the moment that something was seen until it was deleted or undone. A case
   takes the rows that stand at its moment. Later events only end or add periods, so they change nothing about it.
