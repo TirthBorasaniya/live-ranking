@@ -1,21 +1,21 @@
 {
   "made_with": {
-    "commit": "a140c78cb521c8864e53feefade65df4021aa83c",
-    "started_at": "2026-12-26T14:58:34+00:00",
+    "commit": "3668ec357aa10b3118486e56ef030ec2c77c40f2",
+    "started_at": "2026-12-28T19:02:46+00:00",
     "python": "3.13.16",
     "machine": "Darwin arm64, 10 cores"
   },
   "result": {
-    "first_hour": "2026-12-26T00:00:00+00:00",
+    "first_hour": "2026-12-07T12:00:00+00:00",
     "hours": 3,
-    "requests": 2572790,
-    "features": 15,
-    "values": 38591850,
+    "requests": 2490431,
+    "features": 16,
+    "values": 39846896,
     "different": {},
     "delivered_late_by_up_to_ms": 60000,
     "seconds": {
-      "batch": 8.0,
-      "stream": 68.3
+      "batch": 7.0,
+      "stream": 68.8
     }
   }
 }

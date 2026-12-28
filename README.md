@@ -93,7 +93,7 @@ compares every value of every request. The Flink job got them up to a minute lat
 
 | Data | Requests | Features | Values compared | Different |
 |---|---|---|---|---|
-| [Bluesky, 3 hours of 26 December 2026 (UTC)](results/parity-bluesky.json) | 2.6 million | 15 | 38.6 million | none |
+| [Bluesky, 3 hours of 7 December 2026 (UTC)](results/parity-bluesky.json) | 2.5 million | 16 | 39.8 million | none |
 | [Ads, 12 June 2013](results/parity-ads-june.json) | 1.6 million | 21 | 34.6 million | none |
 | [Ads, 19 to 26 October 2013](results/parity-ads-october.json) | 2.6 million | 21 | 55.5 million | none |
 
