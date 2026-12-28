@@ -1,0 +1,237 @@
+{
+  "made_with": {
+    "commit": "f25642b4c7e30ab66c835e3b060717f96c10ef90",
+    "started_at": "2026-12-28T08:26:27+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "day": "2026-12-10",
+    "cases": {
+      "drawn": 140265,
+      "drawn_without_earlier_likes": 18029,
+      "cases": 115673,
+      "readers": 40529,
+      "likes_in_the_hour": {
+        "right answer": 579263,
+        "older than a day": 195630,
+        "reply": 136777,
+        "written later": 128007,
+        "marked as unsafe": 51025,
+        "new language": 16802,
+        "deleted": 28
+      }
+    },
+    "cases_to_learn_from": 772134,
+    "authors_with_a_vector": 23892,
+    "tried": [
+      {
+        "setting": "speed",
+        "value": 0.005,
+        "ndcg": 0.06869639647645011,
+        "recall": 0.18658818354984683,
+        "chosen": false
+      },
+      {
+        "setting": "speed",
+        "value": 0.01,
+        "ndcg": 0.07106246811223607,
+        "recall": 0.1882661295809147,
+        "chosen": true
+      },
+      {
+        "setting": "passes",
+        "value": 4,
+        "ndcg": 0.06711371345506086,
+        "recall": 0.183596877773766,
+        "chosen": false
+      },
+      {
+        "setting": "passes",
+        "value": 8,
+        "ndcg": 0.07106246811223607,
+        "recall": 0.1882661295809147,
+        "chosen": false
+      },
+      {
+        "setting": "passes",
+        "value": 16,
+        "ndcg": 0.07248666640289766,
+        "recall": 0.18909090460771533,
+        "chosen": true
+      },
+      {
+        "setting": "width",
+        "value": 64,
+        "ndcg": 0.07248666640289766,
+        "recall": 0.18909090460771533,
+        "chosen": false
+      },
+      {
+        "setting": "width",
+        "value": 128,
+        "ndcg": 0.07278964940090024,
+        "recall": 0.19049535793244393,
+        "chosen": true
+      },
+      {
+        "setting": "likes",
+        "value": 10,
+        "ndcg": 0.06945336707292837,
+        "recall": 0.1848190507051413,
+        "chosen": false
+      },
+      {
+        "setting": "likes",
+        "value": 30,
+        "ndcg": 0.07278964940090024,
+        "recall": 0.19049535793244393,
+        "chosen": false
+      },
+      {
+        "setting": "likes",
+        "value": 100,
+        "ndcg": 0.0738044919979618,
+        "recall": 0.1904523257633275,
+        "chosen": true
+      }
+    ],
+    "chosen": {
+      "width": 128,
+      "layer": 128,
+      "likes": 100,
+      "rare": 20,
+      "without_author": 0.1,
+      "passes": 16,
+      "speed": 0.01
+    },
+    "comparison": {
+      "readers": {
+        "all": {
+          "cases": 115673,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.07051471231052696,
+                "low": 0.06897345330026138,
+                "high": 0.07212313026908204
+              },
+              "ndcg": {
+                "value": 0.01890018273669655,
+                "low": 0.01836188234189935,
+                "high": 0.01942733501305272
+              },
+              "more_ndcg_than": {}
+            },
+            "two towers": {
+              "recall": {
+                "value": 0.1904523257633276,
+                "low": 0.18812866514425913,
+                "high": 0.1929325718398661
+              },
+              "ndcg": {
+                "value": 0.07380449199796181,
+                "low": 0.0725895865081721,
+                "high": 0.07506113506948765
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 2.9049618210655277,
+                  "low": 2.8046289611697723,
+                  "high": 3.012578633638825
+                }
+              }
+            }
+          }
+        },
+        "few likes": {
+          "cases": 29820,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.08140743148112016,
+                "low": 0.07850987629732559,
+                "high": 0.08439692860292375
+              },
+              "ndcg": {
+                "value": 0.020402456964607973,
+                "low": 0.019450417250006822,
+                "high": 0.02136947244906421
+              },
+              "more_ndcg_than": {}
+            },
+            "two towers": {
+              "recall": {
+                "value": 0.12377840460324455,
+                "low": 0.12031694826042834,
+                "high": 0.12722952987610112
+              },
+              "ndcg": {
+                "value": 0.036256494545672605,
+                "low": 0.03480693598134231,
+                "high": 0.03772792100551105
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 0.7770651156655566,
+                  "low": 0.6876643665704285,
+                  "high": 0.8643291699078828
+                }
+              }
+            }
+          }
+        },
+        "many likes": {
+          "cases": 85853,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.06673125820097815,
+                "low": 0.06492554109985661,
+                "high": 0.06859764518064672
+              },
+              "ndcg": {
+                "value": 0.01837838597390066,
+                "low": 0.01774907379411443,
+                "high": 0.01903771551117308
+              },
+              "more_ndcg_than": {}
+            },
+            "two towers": {
+              "recall": {
+                "value": 0.21361070495792356,
+                "low": 0.21073647853862246,
+                "high": 0.21658198873530132
+              },
+              "ndcg": {
+                "value": 0.0868463342635467,
+                "low": 0.08526439328127726,
+                "high": 0.08842224460071665
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 3.7254603525509853,
+                  "low": 3.581845849499149,
+                  "high": 3.8823547909702203
+                }
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "method": "two towers",
+          "than": "popular",
+          "better_by": {
+            "value": 2.9049618210655277,
+            "low": 2.8046289611697723,
+            "high": 3.012578633638825
+          },
+          "replaces": true
+        }
+      ],
+      "choice": "two towers"
+    }
+  }
+}

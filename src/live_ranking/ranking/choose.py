@@ -171,7 +171,10 @@ def two_towers(store: Store, folder: Path) -> dict[str, Any]:
 
 def sources(folder: Path, learned: str, days: Sequence[datetime]) -> dict[str, Method]:
     """Return the chosen methods that find posts, with the towers from a file and what the posts are about."""
-    found = FoundByTowers(Towers.read(folder / learned), Descriptions.read(folder / DESCRIBED, days))
+    known = Towers.read(folder / learned)
+    if known.settings != chosen.TOWERS:
+        raise ValueError(f"{learned} learned with other settings than the chosen ones")
+    found = FoundByTowers(known, Descriptions.read(folder / DESCRIBED, days))
     return {
         ranker.AUTHORS: chosen.KNOWN_AUTHORS, ranker.SHARED: chosen.SHARED_LIKES, ranker.TOWERS: found,
     }  # fmt: skip

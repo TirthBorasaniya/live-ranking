@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
@@ -117,11 +117,13 @@ def folder(tastes: Tastes, tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def taught(made_up: Store, folder: Path) -> dict[str, Any]:
-    """Towers with a short list of settings to choose from."""
+def taught(made_up: Store, folder: Path) -> Iterator[dict[str, Any]]:
+    """Towers with a short list of settings to choose from. The ranker takes the chosen ones."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(towers, "CHOICES", {"rare": (5,), "speed": (0.0001, 0.01), "likes": (10,)})
-        return choose.two_towers(made_up, folder)
+        found = choose.two_towers(made_up, folder)
+        patch.setattr(chosen, "TOWERS", towers.Settings(**found["chosen"]))
+        yield found
 
 
 def test_the_towers_with_the_highest_ndcg_are_kept(taught: dict[str, Any], folder: Path) -> None:
@@ -138,6 +140,15 @@ def test_the_towers_with_the_highest_ndcg_are_kept(taught: dict[str, Any], folde
     assert both.settings == first.settings == towers.Settings(rare=5, speed=0.01, likes=10)
     assert taught["authors_with_a_vector"] == len(both.authors) > 0
     assert not np.array_equal(both.arrays["post.0.weight"], first.arrays["post.0.weight"])
+
+
+def test_towers_with_other_settings_are_refused(
+    taught: dict[str, Any], folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert set(choose.sources(folder, choose.LEARNED, [SETTINGS_DAY])) == {"authors", "shared", "towers"}
+    monkeypatch.setattr(chosen, "TOWERS", replace(chosen.TOWERS, passes=9))
+    with pytest.raises(ValueError, match="learned with other settings than the chosen"):
+        choose.sources(folder, choose.LEARNED, [SETTINGS_DAY])
 
 
 def test_the_ranker_is_compared_with_every_method(

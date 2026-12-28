@@ -1,6 +1,7 @@
 """The rules for the ranker: the days, what one day of history covers, and whether the text says the same."""
 
 import inspect
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -12,7 +13,7 @@ import pytest
 from live_ranking.events import to_us
 from live_ranking.feed.popular import HALF_LIFE, MIN_LIKERS
 from live_ranking.learning.measures import GROUPS, interval
-from live_ranking.ranking import towers
+from live_ranking.ranking import chosen, towers
 from live_ranking.ranking.choose import FRESH_PERCENT, OTHERS, TEACHERS_PERCENT
 from live_ranking.ranking.events import COUNTERS, DEFINITIONS, load
 from live_ranking.ranking.freshness import LATE_US
@@ -42,7 +43,8 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
 DAYS = [HISTORY_DAY, *LEARNING_DAYS, SETTINGS_DAY, TEST_DAY]
-TEXT = (Path(__file__).parents[1] / "docs" / "ranker-protocol.md").read_text()
+ROOT = Path(__file__).parents[1]
+TEXT = (ROOT / "docs" / "ranker-protocol.md").read_text()
 LINES = " ".join(TEXT.split())
 MINUTE_US = HOUR_US // 60
 
@@ -126,6 +128,25 @@ def test_the_text_names_the_settings_to_choose_from(
     text = TEXT[TEXT.index(f"**{method}.**") :]
     table = text[text.index("| Setting | Values |") :].split("\n\n")[0].splitlines()[2:]
     assert [row.split(" | ")[1].removesuffix(" |").removesuffix(" hours") for row in table] == rows
+
+
+@pytest.mark.parametrize(
+    ("file", "settings", "choices"),
+    [
+        ("known-authors", chosen.KNOWN_AUTHORS, AUTHOR_CHOICES),
+        ("shared-likes", chosen.SHARED_LIKES, CHOICES),
+        ("towers", chosen.TOWERS, towers.CHOICES),
+    ],
+)
+def test_the_results_of_the_settings_day_led_to_the_chosen_settings(
+    file: str, settings: "DataclassInstance", choices: Mapping[str, Sequence[float]]
+) -> None:
+    found = json.loads((ROOT / "results" / f"ranker-{file}.json").read_text())["result"]
+    assert found["day"] == SETTINGS_DAY.date().isoformat()
+    assert found["chosen"] == asdict(settings)
+    assert [(each["setting"], each["value"]) for each in found["tried"]] == [
+        (name, value) for name, values in choices.items() for value in values
+    ]
 
 
 def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:

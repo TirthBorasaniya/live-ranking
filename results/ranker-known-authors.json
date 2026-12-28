@@ -1,0 +1,231 @@
+{
+  "made_with": {
+    "commit": "2eb5295a3f9966ab4156256269187f49f55d55e7",
+    "started_at": "2026-12-28T08:19:46+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "day": "2026-12-10",
+    "cases": {
+      "drawn": 140265,
+      "drawn_without_earlier_likes": 18029,
+      "cases": 115673,
+      "readers": 40529,
+      "likes_in_the_hour": {
+        "right answer": 579263,
+        "older than a day": 195630,
+        "reply": 136777,
+        "written later": 128007,
+        "marked as unsafe": 51025,
+        "new language": 16802,
+        "deleted": 28
+      }
+    },
+    "tried": [
+      {
+        "setting": "loyal",
+        "value": 0,
+        "ndcg": 0.08727961891366243,
+        "recall": 0.1630486593028354,
+        "chosen": false
+      },
+      {
+        "setting": "loyal",
+        "value": 0.5,
+        "ndcg": 0.0914741071524593,
+        "recall": 0.16444453807467016,
+        "chosen": true
+      },
+      {
+        "setting": "loyal",
+        "value": 1,
+        "ndcg": 0.09054326913972678,
+        "recall": 0.1640662971476163,
+        "chosen": false
+      },
+      {
+        "setting": "fame",
+        "value": 0,
+        "ndcg": 0.08233605209099303,
+        "recall": 0.15841709923396324,
+        "chosen": false
+      },
+      {
+        "setting": "fame",
+        "value": 0.25,
+        "ndcg": 0.0914741071524593,
+        "recall": 0.16444453807467016,
+        "chosen": true
+      },
+      {
+        "setting": "fame",
+        "value": 0.5,
+        "ndcg": 0.09054638656711635,
+        "recall": 0.16623352799175162,
+        "chosen": false
+      },
+      {
+        "setting": "half_life_h",
+        "value": 0.5,
+        "ndcg": 0.08600028753378595,
+        "recall": 0.1594509695657571,
+        "chosen": false
+      },
+      {
+        "setting": "half_life_h",
+        "value": 1,
+        "ndcg": 0.08926857175660739,
+        "recall": 0.16169734098991817,
+        "chosen": false
+      },
+      {
+        "setting": "half_life_h",
+        "value": 2,
+        "ndcg": 0.0914741071524593,
+        "recall": 0.16444453807467016,
+        "chosen": true
+      },
+      {
+        "setting": "half_life_h",
+        "value": 4,
+        "ndcg": 0.0910801343264099,
+        "recall": 0.16618922602063524,
+        "chosen": false
+      }
+    ],
+    "chosen": {
+      "loyal": 0.5,
+      "fame": 0.25,
+      "half_life_h": 2
+    },
+    "comparison": {
+      "readers": {
+        "all": {
+          "cases": 115673,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.07051471231052696,
+                "low": 0.06897345330026138,
+                "high": 0.07212313026908204
+              },
+              "ndcg": {
+                "value": 0.01890018273669655,
+                "low": 0.01836188234189935,
+                "high": 0.01942733501305272
+              },
+              "more_ndcg_than": {}
+            },
+            "known authors": {
+              "recall": {
+                "value": 0.1644445380746702,
+                "low": 0.16230210176907767,
+                "high": 0.16654795342605921
+              },
+              "ndcg": {
+                "value": 0.0914741071524593,
+                "low": 0.08996129312117646,
+                "high": 0.0929383389706327
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 3.839853054693137,
+                  "low": 3.6903445655026776,
+                  "high": 3.9874252150112146
+                }
+              }
+            }
+          }
+        },
+        "few likes": {
+          "cases": 29820,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.08140743148112016,
+                "low": 0.07850987629732559,
+                "high": 0.08439692860292375
+              },
+              "ndcg": {
+                "value": 0.020402456964607973,
+                "low": 0.019450417250006822,
+                "high": 0.02136947244906421
+              },
+              "more_ndcg_than": {}
+            },
+            "known authors": {
+              "recall": {
+                "value": 0.12481338076089497,
+                "low": 0.12137041177267238,
+                "high": 0.1282934281732065
+              },
+              "ndcg": {
+                "value": 0.05971801669651252,
+                "low": 0.05754789329135826,
+                "high": 0.0617959364790419
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 1.9270012332389688,
+                  "low": 1.7798343720739935,
+                  "high": 2.0771570415627174
+                }
+              }
+            }
+          }
+        },
+        "many likes": {
+          "cases": 85853,
+          "methods": {
+            "popular": {
+              "recall": {
+                "value": 0.06673125820097815,
+                "low": 0.06492554109985661,
+                "high": 0.06859764518064672
+              },
+              "ndcg": {
+                "value": 0.01837838597390066,
+                "low": 0.01774907379411443,
+                "high": 0.01903771551117308
+              },
+              "more_ndcg_than": {}
+            },
+            "known authors": {
+              "recall": {
+                "value": 0.1782099406942266,
+                "low": 0.17552076447410797,
+                "high": 0.18087519336051136
+              },
+              "ndcg": {
+                "value": 0.10250420065409967,
+                "low": 0.10062713912082952,
+                "high": 0.10425001408779591
+              },
+              "more_ndcg_than": {
+                "popular": {
+                  "value": 4.5774321422820785,
+                  "low": 4.379763465131166,
+                  "high": 4.782310318886892
+                }
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "method": "known authors",
+          "than": "popular",
+          "better_by": {
+            "value": 3.839853054693137,
+            "low": 3.6903445655026776,
+            "high": 3.9874252150112146
+          },
+          "replaces": true
+        }
+      ],
+      "choice": "known authors"
+    }
+  }
+}
