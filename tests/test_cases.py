@@ -11,13 +11,15 @@ import pytest
 from live_ranking.events import LIKE, POST, Event, from_us, to_us
 from live_ranking.features import batch
 from live_ranking.feed import popular
-from live_ranking.ranking import cases, methods
+from live_ranking.ranking import cases, methods, ranker
 from live_ranking.ranking import events as stored_events
-from live_ranking.ranking.methods import POPULAR, SharedLikes
+from live_ranking.ranking.methods import POPULAR, KnownAuthors, Method, SharedLikes
+from live_ranking.ranking.towers import FoundByTowers
 from live_ranking.storage.store import Store
 from tests import plain_ranking as plain
 from tests.helpers import account, delete, number, post, reaction
 from tests.made_up_days import FIRST_DAY, HOUR_US, PEOPLE, made_up_days
+from tests.made_up_models import AnyOrder, any_descriptions, any_towers
 from tests.memory import MemoryStore
 
 DAY = timedelta(days=1)
@@ -26,6 +28,8 @@ SHARED = {
     "few people": SharedLikes(likes=3, likers=3, people=2, rare=0.5, busy=1.0, half_life_h=3),
     "two days": SharedLikes(look_back_h=48),
 }
+AUTHORS = {"known authors": KnownAuthors(loyal=0.7, fame=0.4, half_life_h=5)}
+METHODS: Mapping[str, Method] = {**SHARED, **AUTHORS}
 
 
 def load(events: list[Event], *, days: int = 3) -> duckdb.DuckDBPyConnection:
@@ -69,10 +73,10 @@ def test_lists_follow_the_rules(seed: int, known: str) -> None:
     events = made_up_days(seed)
     con = load(events)
     cases.draw(con, CASE_DAY, percent=100)
-    methods.rank(con, SHARED, known=known, only_answers=False)
+    methods.rank(con, METHODS, known=known, only_answers=False)
     expected = [case for case in plain.cases(events, to_us(CASE_DAY)) if case.answers]
     rows = con.execute(f"SELECT id, stored_us, {known} FROM cases ORDER BY id").fetchall()
-    found = {name: lists(con, name) for name in (POPULAR, *SHARED)}
+    found = {name: lists(con, name) for name in (POPULAR, *METHODS)}
     longest: dict[str, int] = {}
     for case, (case_id, hour_us, known_us) in zip(expected, rows, strict=True):
         scored = plain.popular(events, case, hour_us)
@@ -80,6 +84,11 @@ def test_lists_follow_the_rules(seed: int, known: str) -> None:
         same(found[POPULAR].get(case_id, []), by_popularity, scored)
         for name, settings in SHARED.items():
             scores = plain.shared_likes(events, case, hour_us, known_us, settings)
+            order = plain.filled_up(plain.in_order(scores), by_popularity)
+            same(found[name].get(case_id, []), order, scored | scores)
+            longest[name] = max(longest.get(name, 0), len(scores))
+        for name, authors in AUTHORS.items():
+            scores = plain.known_authors(events, case, hour_us, known_us, authors)
             order = plain.filled_up(plain.in_order(scores), by_popularity)
             same(found[name].get(case_id, []), order, scored | scores)
             longest[name] = max(longest.get(name, 0), len(scores))
@@ -137,18 +146,25 @@ def futures(seed: int, events: list[Event], now_us: int) -> dict[str, list[Event
     }
 
 
+def known_about(
+    events: list[Event], moments: list[tuple[int, int, int]], *, days: int = 3
+) -> duckdb.DuckDBPyConnection:
+    con = load(events, days=days)
+    con.execute("CREATE OR REPLACE TABLE moments (id BIGINT, reader UBIGINT, time_us BIGINT)")
+    con.executemany("INSERT INTO moments VALUES (?, ?, ?)", moments)
+    cases.look_back(con)
+    return con
+
+
 def everything_known(
     events: list[Event],
     moments: list[tuple[int, int, int]],
     *,
     days: int = 3,
-    shared: Mapping[str, SharedLikes] = SHARED,
+    shared: Mapping[str, Method] = METHODS,
 ) -> dict[str, list[tuple[Any, ...]]]:
     """Return the cases of some readers and times, the posts that they offer, and the counters of these."""
-    con = load(events, days=days)
-    con.execute("CREATE OR REPLACE TABLE moments (id BIGINT, reader UBIGINT, time_us BIGINT)")
-    con.executemany("INSERT INTO moments VALUES (?, ?, ?)", moments)
-    cases.look_back(con)
+    con = known_about(events, moments, days=days)
     methods.rank(con, shared, known="time_us", only_answers=False)
     con.execute("""CREATE TABLE requests AS
         SELECT row_number() OVER (ORDER BY case_id, post) AS id, time_us, post, author, reader
@@ -183,6 +199,28 @@ def test_nothing_from_the_moment_of_a_case_on_changes_what_is_known(seed: int) -
     assert min(map(len, known.values())) > 10
     for name, changed in futures(seed, events, drawn[-1][2]).items():
         assert everything_known(changed, drawn) == known, name
+
+
+@pytest.mark.parametrize("seed", range(2))
+def test_neither_towers_nor_ranker_know_what_comes_next(seed: int) -> None:
+    events = made_up_days(seed)
+    drawn = moments(events)[-25 * (seed + 1) :][:25]
+    towers = FoundByTowers(any_towers(PEOPLE[:8]), any_descriptions(events + made_up_days(seed + 100)))
+    sources: Mapping[str, Method] = {
+        ranker.SHARED: SHARED["few people"], ranker.AUTHORS: KnownAuthors(), ranker.TOWERS: towers,
+    }  # fmt: skip
+
+    def told(changed: list[Event]) -> list[tuple[Any, ...]]:
+        con = known_about(changed, drawn)
+        methods.rank(con, {"towers": towers}, known="time_us", only_answers=False)
+        for rows in ranker.hourly_rows(con, ranker.Candidates(sources)):
+            ranker.add_to_lists(con, "ranker", ranker.with_facts(rows), AnyOrder(), only_answers=False)
+        return list(map(rounded, con.execute("FROM lists ORDER BY method, case_id, place").fetchall()))
+
+    known = told(events)
+    assert {row[0] for row in known} == {POPULAR, "towers", "ranker"}
+    for name, changed in futures(seed, events, drawn[-1][2]).items():
+        assert told(changed) == known, name
 
 
 @pytest.mark.parametrize("seed", range(3))
