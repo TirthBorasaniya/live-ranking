@@ -87,6 +87,14 @@ def test_candidates_are_the_first_posts_of_each_method() -> None:
     assert every == different
 
 
+def test_the_age_of_a_post_counts_at_the_moment_of_the_case() -> None:
+    con, rows = collected()
+    con.register("rows", rows)
+    wrong = """SELECT count(*) FROM rows r JOIN cases c ON c.id = r.case_id JOIN posts p ON p.post = r.post
+        WHERE abs(r.age - (c.time_us - p.since_us) / 3.6e9) > 1e-4"""
+    assert con.execute(wrong).fetchall() == [(0,)]
+
+
 def test_the_score_of_the_towers_is_told_for_every_known_post() -> None:
     con, rows = collected()
     score, place = rows["towers_score"].to_numpy(), rows["towers_place"].to_numpy()
@@ -103,7 +111,7 @@ def test_the_score_of_the_towers_is_told_for_every_known_post() -> None:
 
 def test_some_other_posts_stand_for_all_of_them() -> None:
     con, every = collected()
-    _, some = collected(others=3)
+    _, some = collected(others=1)
     con.register("every", every)
     con.register("few", some)
     answers = "SELECT case_id, post FROM every SEMI JOIN answers USING (case_id, post) ORDER BY ALL"
@@ -117,7 +125,21 @@ def test_some_other_posts_stand_for_all_of_them() -> None:
     ((most,),) = con.execute(
         "SELECT max(n) FROM (SELECT count(*) AS n FROM few WHERE happened = 0 GROUP BY case_id)"
     ).fetchall()
-    assert most == 3
+    assert most == 1
+    several = (
+        "SELECT count(*) FROM (SELECT 1 FROM few WHERE happened = 1 GROUP BY case_id HAVING count(*) > 1)"
+    )
+    assert con.execute(several).fetchall()[0][0] > 5
+
+
+def test_a_ranker_learns_from_the_same_numbers_that_it_sees_later() -> None:
+    _, every = collected()
+    con, some = collected(others=3)
+    con.register("every", every)
+    con.register("few", some)
+    same = " AND ".join(f"e.{name} IS NOT DISTINCT FROM f.{name}" for name in NUMBERS)
+    counted = f"SELECT count(*), count(*) FILTER ({same}) FROM every e JOIN few f USING (case_id, post)"
+    assert con.execute(counted).fetchall() == [(some.num_rows, some.num_rows)]
 
 
 def test_steps_name_the_size_of_a_number() -> None:

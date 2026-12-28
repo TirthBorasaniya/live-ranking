@@ -148,12 +148,12 @@ class Candidates:
                 con, "INSERT INTO _found BY NAME SELECT $source AS source, * FROM _in_order", {"source": name}
             )
         run(con, _CANDIDATES)
-        if self.others is not None:
-            run(con, _SOME.format(others=self.others))
         pairs = table(con, "SELECT case_id, post FROM _candidates ORDER BY case_id, post")
         con.register("_by_towers_score", pairs.append_column(SCORES[1], pa.array(self._towers_scores(pairs))))
         run(con, _TOLD)
         con.unregister("_by_towers_score")
+        if self.others is not None:
+            run(con, _SOME.format(others=self.others))
 
     def _towers_scores(self, pairs: pa.Table) -> NDArray[np.float32]:
         """Return how far the score of the towers is below that of the reader's best candidate."""
