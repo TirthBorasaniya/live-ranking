@@ -37,9 +37,12 @@ def con() -> duckdb.DuckDBPyConnection:
 
 
 @needs_job
-@pytest.mark.parametrize("shuffle_ms", [0, SHUFFLE_MS])
-def test_both_engines_agree(con: duckdb.DuckDBPyConnection, tmp_path: Path, shuffle_ms: int) -> None:
-    late = stream.compute(con, DEFINITIONS, stream.Job(tmp_path), shuffle_ms=shuffle_ms, **OFTEN)
+@pytest.mark.parametrize(("shuffle_ms", "packed"), [(0, False), (SHUFFLE_MS, True)])
+def test_both_engines_agree(
+    con: duckdb.DuckDBPyConnection, tmp_path: Path, shuffle_ms: int, packed: bool
+) -> None:
+    job = stream.Job(tmp_path, packed=packed)
+    late = stream.compute(con, DEFINITIONS, job, shuffle_ms=shuffle_ms, **OFTEN)
     assert late == 0
     result = parity.compare(con, DEFINITIONS)
     assert result == {"requests": 12_000, "features": 9, "values": 108_000, "different": {}}
@@ -127,6 +130,25 @@ def test_a_job_that_is_older_than_its_code_does_not_run(tmp_path: Path) -> None:
         os.utime(file, (changed, changed))
     with pytest.raises(stream.JobFailed, match="was not built from this code"):
         stream.Job(tmp_path / "work", folder=tmp_path / "target").run()
+
+
+def test_the_job_is_not_told_what_nobody_asks_for(tmp_path: Path) -> None:
+    con, job = duckdb.connect(), stream.Job(tmp_path)
+    happened = [("asked", "asked"), ("asked", "other"), ("other", "asked"), ("other", "other")]
+    events = [
+        {"event": "like", "time_us": time_us, "counted_us": time_us, "sign": 1, "post": post, "author": "a"}
+        | {"reader": reader}
+        for time_us, (post, reader) in enumerate(happened)
+    ]
+    tables(con, events, [{"id": 7, "time_us": 9, "post": "asked", "author": "a", "reader": "asked"}])
+    stream.write(con, DEFINITIONS, job)
+    keys = DEFINITIONS.keys
+    told = [
+        dict(zip(keys, line.split("\t")[4:], strict=False)) for line in job.input.read_text().splitlines()
+    ]
+    assert [(each["post"], each["reader"]) for each in told] == [
+        ("asked", "asked"), ("asked", "\\N"), ("\\N", "asked"), ("asked", "asked"),
+    ]  # fmt: skip
 
 
 def test_a_key_that_would_shift_the_columns_is_refused(tmp_path: Path) -> None:

@@ -26,12 +26,18 @@ class JobFailed(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Job:
-    """One run of the job, with its files in ``work``."""
+    """One run of the job, with its files in ``work``. A packed input takes a third of the space."""
 
     work: Path
     folder: Path = FOLDER
     memory: str = "2g"
     parallelism: int = 2
+    packed: bool = False
+
+    @property
+    def input(self) -> Path:
+        # Flink unpacks a file by its name.
+        return self.work / ("input.tsv.gz" if self.packed else "input.tsv")
 
     @property
     def answers(self) -> Path:
@@ -41,7 +47,7 @@ class Job:
         java = Path(os.environ["JAVA_HOME"]) / "bin" / "java" if "JAVA_HOME" in os.environ else "java"
         settings: Mapping[str, object] = {
             "plan": self.work / "plan.json",
-            "input": self.work / "input.tsv",
+            "input": self.input,
             "output": self.work / "output",
             "parallelism": self.parallelism,
             **options,
@@ -100,28 +106,41 @@ def write(
     requests: str = "requests",
     shuffle_ms: int = 0,
 ) -> None:
-    """Write the plan and one line for each event and request, in the order in which they are delivered."""
+    """Write the plan and one line for each event and request, in the order in which they are delivered.
+
+    Keys of events that no request asks for are left out, and so are events without any other key. The job
+    would keep totals for them that nobody reads.
+    """
     job.work.mkdir(parents=True, exist_ok=True)
     (job.work / "plan.json").write_text(json.dumps(definitions.plan()))
     keys, values = ", ".join(definitions.keys), definitions.values
-    # A tab or a line break inside a key would shift the columns.
-    unsafe = " OR ".join(rf"regexp_matches({key}::VARCHAR, '[\t\n\r]')" for key in definitions.keys)
-    for table in (events, requests):
-        if _one(con, f"SELECT count(*) FROM {table} WHERE {unsafe}"):
-            raise ValueError(f"a key in {table} holds a tab or a line break")
-    kinds = ", ".join(f"'{group.event}'" for group in definitions.groups)
+    for name in (events, requests):
+        # A tab or a line break inside a key would shift the columns.
+        kinds = con.execute(f"DESCRIBE SELECT {keys} FROM {name}").fetchall()
+        unsafe = [f"regexp_matches({key}, '[\t\n\r]')" for key, kind, *_ in kinds if kind == "VARCHAR"]
+        if unsafe and _one(con, f"SELECT count(*) FROM {name} WHERE {' OR '.join(unsafe)}"):
+            raise ValueError(f"a key in {name} holds a tab or a line break")
+    asked = ", ".join(
+        f"CASE WHEN {key} IN (SELECT {key} FROM {requests}) THEN {key} END AS {key}"
+        for key in definitions.keys
+    )
+    needed = " OR ".join(
+        " AND ".join([f"event = '{group.event}'", *(f"{key} IS NOT NULL" for key in group.per)])
+        for group in definitions.groups
+    )
     delay_us = f"hash(time_us, event, mark, {keys}) % {shuffle_ms * 1000 + 1}"
     con.execute(
         f"""COPY (
             SELECT * FROM (
                 SELECT time_us, event, sign::BIGINT AS mark, counted_us, {", ".join([keys, *values])}
-                FROM {events} WHERE event IN ({kinds})
+                FROM (SELECT * REPLACE ({asked}) FROM {events}) WHERE {needed}
                 UNION ALL
                 SELECT time_us, '{REQUEST}', id, 0, {", ".join([keys, *("NULL" for _ in values)])}
                 FROM {requests}
             ) ORDER BY time_us + {delay_us}, event <> '{REQUEST}'
-        ) TO '{job.work / "input.tsv"}'
-        (FORMAT csv, DELIMITER '\t', HEADER false, NULLSTR '{MISSING}', QUOTE '', ESCAPE '')"""
+        ) TO '{job.input}'
+        (FORMAT csv, DELIMITER '\t', HEADER false, NULLSTR '{MISSING}', QUOTE '', ESCAPE '',
+         COMPRESSION {"gzip" if job.packed else "none"})"""
     ).fetchall()
 
 
