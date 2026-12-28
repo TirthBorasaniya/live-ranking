@@ -11,7 +11,7 @@ import pyarrow as pa
 import pytest
 
 from ad_bidding import compare, dataset
-from ad_bidding.compare import KINDS, MEASURED_DAYS, RULES, SETTINGS_DAYS, Ads, choose
+from ad_bidding.compare import KINDS, MEASURED_DAYS, RULES, SETTINGS_DAYS, Ads
 from live_ranking.learning import logistic, trees
 from live_ranking.learning.facts import Floats
 from tests.ad_logs import store_training_days
@@ -67,28 +67,6 @@ def test_trees_learn_from_the_counters(folder: Path, monkeypatch: pytest.MonkeyP
     settings = trees.Settings(("campaign",), ("site_rate",), leaves=4, rounds=60)
     monkeypatch.setattr(compare, "KINDS", [KINDS[0], replace(KINDS[2], settings=(settings,))])
     assert compare.run(folder)["choice"] == "boosted trees"
-
-
-def people(better: Floats, seed: int = 1) -> Floats:
-    """Losses of groups of viewers. ``better`` says how much each model saves compared with the first."""
-    base = np.random.default_rng(seed).uniform(5, 15, 1000)
-    noise = np.random.default_rng(seed + 1).normal(0, 1, (1000, len(better)))
-    return np.column_stack([base, base[:, None] * (1 - better) + noise])
-
-
-def test_a_complex_model_has_to_be_better_beyond_chance() -> None:
-    names = ["average", "simple", "complex"]
-    choice, steps = choose(names, people(np.array([0.05, 0.055])))
-    assert steps[1]["better_by"]["low"] < 0 < steps[1]["better_by"]["value"]
-    assert choice == "simple", "it could be chance"
-    assert choose(names, people(np.array([0.05, 0.08])))[0] == "complex"
-    assert choose(names, people(np.array([0.05, 0.02])))[0] == "simple"
-    assert choose(names, people(np.array([-0.05, -0.02])))[0] == "average"
-    _, steps = choose(names, people(np.array([-0.01, 0.05])))
-    assert [(step["model"], step["than"], step["replaces"]) for step in steps] == [
-        ("simple", "average", False),
-        ("complex", "average", True),
-    ]
 
 
 def test_an_eighth_of_the_money_goes_to_the_best_ads_first() -> None:

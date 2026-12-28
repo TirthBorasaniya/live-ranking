@@ -26,12 +26,12 @@ from numpy.typing import NDArray
 from ad_bidding import clicks, protocol
 from ad_bidding.bids import Pace, PriceEvidence, Strategy, best_fixed_bid, spending_factor
 from ad_bidding.clicks import Period
-from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, Model, choose, predict, with_interval
+from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, Model, predict
 from ad_bidding.dataset import AHEAD_US, CAMPAIGNS, open_training
 from ad_bidding.replay import DAY_US, Bought, Day, replay
 from live_ranking.learning import logistic
 from live_ranking.learning.facts import Floats
-from live_ranking.learning.measures import losses, unexplained
+from live_ranking.learning.measures import GROUPS, choose, gained, losses, unexplained, with_interval
 
 # Shares of what a campaign usually spent per day. The second one decides which strategy is used.
 BUDGETS: Final = {"1/2": 1 / 2, "1/8": 1 / 8, "1/32": 1 / 32}
@@ -47,7 +47,6 @@ STILL: Final = "paced bid, level stands still"
 LIMIT: Final = "best factor in hindsight"
 # A gain of so many standard errors is seen beyond chance in four of five cases.
 _SEEN: Final = 1.96 + 0.84
-_PEOPLE: Final = 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,10 +298,10 @@ def _hindsight(day: Day, money: float) -> Bought:
 
 
 def _count(campaign: Campaign, budget: str, strategy: str, bought: Sequence[Bought]) -> Result:
-    sums, gap = np.zeros((_PEOPLE, 3)), 0.0
+    sums, gap = np.zeros((GROUPS, 3)), 0.0
     for day, people, each in zip(campaign.days, campaign.people, bought, strict=True):
         for number, amount in enumerate((day.happened, day.price, each.expected)):
-            sums[:, number] += np.bincount(people[each.ads], amount[each.ads], _PEOPLE)
+            sums[:, number] += np.bincount(people[each.ads], amount[each.ads], GROUPS)
         spent = np.cumsum(day.price * each.ads) / campaign.money(budget)
         gap += float(np.abs(spent - np.arange(1, len(spent) + 1) / len(spent)).mean())
     return Result(campaign, budget, strategy, sums, gap)
@@ -358,7 +357,7 @@ def _sum_up(results: Sequence[Result]) -> dict[str, dict[str, Any]]:
 
 def clicks_by_people(results: Sequence[Result]) -> Floats:
     """Return the clicks of each group of viewers, with one column for each strategy."""
-    counted: Floats = np.zeros((_PEOPLE, len(STRATEGIES)))
+    counted: Floats = np.zeros((GROUPS, len(STRATEGIES)))
     for each in results:
         if each.strategy in STRATEGIES:
             counted[:, STRATEGIES.index(each.strategy)] += each.sums[:, 0]
@@ -386,13 +385,6 @@ def _smallest_gains(results: Sequence[Result], budget: str) -> dict[str, float]:
         for other in range(1, len(STRATEGIES))
         for simpler in range(other)
     }
-
-
-def gained(sums: Floats, simpler: int, other: int) -> Floats:
-    """How many more clicks a strategy buys than a simpler one, as a share. No click counts like one."""
-    simple = np.maximum(sums[:, simpler], 1)
-    more: Floats = (sums[:, other] - simple) / simple
-    return more
 
 
 def _chance(log_odds: Floats) -> Floats:

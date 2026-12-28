@@ -11,9 +11,10 @@ import pytest
 from ad_bidding import bidding, clicks, protocol
 from ad_bidding.bidding import BUDGETS, LIMIT, PACES, STILL, STRATEGIES, Campaign, Past, strategies
 from ad_bidding.bids import Pace, PriceEvidence, Strategy, spending_factor
-from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, with_interval
+from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS
 from ad_bidding.dataset import AHEAD_US, CAMPAIGNS, open_training
 from ad_bidding.replay import DAY_US, Bought, Day, replay
+from live_ranking.learning.measures import gained, with_interval
 from tests.ad_logs import store_training_days
 from tests.auctions import day
 
@@ -173,7 +174,7 @@ def test_a_gain_of_the_promised_size_is_seen_in_four_of_five_tests() -> None:
         only_linear, only_fixed = (random.poisson((differ + sign * more) / 2000, 1000) for sign in (1, -1))
         both = random.poisson((simple - (differ - more) / 2) / 1000, 1000)
         sums = np.column_stack([both + only_fixed, both + only_linear]).astype(np.float64)
-        seen += with_interval(sums, partial(bidding.gained, simpler=0, other=1))["low"] > 0
+        seen += with_interval(sums, partial(gained, simpler=0, other=1))["low"] > 0
     assert 0.65 < seen / 60 < 0.95
 
 

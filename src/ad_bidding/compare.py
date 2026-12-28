@@ -31,7 +31,16 @@ from ad_bidding.dataset import CAMPAIGNS, open_training
 from live_ranking.learning import logistic, network, trees
 from live_ranking.learning.calibration import Rule, correct
 from live_ranking.learning.facts import Floats
-from live_ranking.learning.measures import interval, losses, places, slope
+from live_ranking.learning.measures import (
+    by_people,
+    choose,
+    losses,
+    places,
+    ratio,
+    saved,
+    slope,
+    with_interval,
+)
 
 _JUNE: Final = tuple(name for name, facts in CAMPAIGNS.items() if facts["season"] == 2)
 SETTINGS_DAYS: Final = Period("8 and 9 June", _JUNE, date(2013, 6, 8), date(2013, 6, 9))
@@ -200,25 +209,7 @@ class Ads:
 
     def by_people(self, *values: Floats, rows: NDArray[np.bool_] | slice = slice(None)) -> Floats:
         """Add values up for each group of viewers, with one column for each kind of value."""
-        people = self.column("people")[rows]
-        return np.column_stack([np.bincount(people, each[rows], 1000) for each in values])
-
-
-def choose(
-    names: Sequence[str], sums: Floats, gain: Callable[..., Floats] | None = None, what: str = "model"
-) -> tuple[str, list[dict[str, Any]]]:
-    """Go from the simplest model to the most complex, and move on only if the next is better beyond chance.
-
-    ``sums`` has one row per group of viewers and one column per model, usually with its loss. ``gain`` says
-    how much better one column is than a simpler one.
-    """
-    current, steps = 0, []
-    for other in range(1, len(names)):
-        better = with_interval(sums, partial(gain or _saved, simpler=current, other=other))
-        replaces = better["low"] > 0
-        steps.append({what: names[other], "than": names[current], "better_by": better, "replaces": replaces})
-        current = other if replaces else current
-    return names[current], steps
+        return by_people(self.column("people")[rows], *(each[rows] for each in values))
 
 
 def _choose_rule(ads: Ads, model: str) -> tuple[Rule, list[dict[str, Any]]]:
@@ -247,9 +238,9 @@ def report_models(ads: Ads, names: Sequence[str], rule: Rule) -> dict[str, Any]:
         for number, name in enumerate(names):
             counted = ads.by_people(ranks[name], bought[name], ads.happened, rows=rows)
             found[when]["models"][name] = {
-                "loss_saved": with_interval(lost, partial(_saved, simpler=0, other=number)),
-                "click_scores_higher": with_interval(counted, partial(_ratio, part=0, whole=2)),
-                "clicks_for_an_eighth_of_the_money": with_interval(counted, partial(_ratio, part=1, whole=2)),
+                "loss_saved": with_interval(lost, partial(saved, simpler=0, other=number)),
+                "click_scores_higher": with_interval(counted, partial(ratio, part=0, whole=2)),
+                "clicks_for_an_eighth_of_the_money": with_interval(counted, partial(ratio, part=1, whole=2)),
             }
     return found
 
@@ -308,19 +299,3 @@ def _bought(ads: Ads, log_odds: Floats) -> Floats:
         chosen = best[np.cumsum(price[best]) <= price[rows].sum() / 8]
         found[chosen] = ads.happened[chosen]
     return found
-
-
-def _saved(sums: Floats, simpler: int, other: int) -> Floats:
-    """How much smaller the loss of a model is than that of a simpler one, as a share of the first model's."""
-    saved: Floats = (sums[:, simpler] - sums[:, other]) / sums[:, 0]
-    return saved
-
-
-def _ratio(sums: Floats, part: int, whole: int) -> Floats:
-    ratio: Floats = sums[:, part] / sums[:, whole]
-    return ratio
-
-
-def with_interval(sums: Floats, statistic: Callable[[Floats], Floats]) -> dict[str, float]:
-    low, high = interval(sums, statistic)
-    return {"value": float(statistic(sums.sum(axis=0, keepdims=True))[0]), "low": low, "high": high}

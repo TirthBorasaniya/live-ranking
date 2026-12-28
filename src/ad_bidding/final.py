@@ -18,8 +18,9 @@ from ad_bidding import bidding, clicks, compare, protocol
 from ad_bidding.bidding import BUDGETS, FIXED_BIDS, MAIN_BUDGET, STRATEGIES, Campaign, Result
 from ad_bidding.bids import best_fixed_bid, clicks_of_fixed_bid
 from ad_bidding.clicks import Period
-from ad_bidding.compare import KINDS, MEASURED_DAYS, Ads, with_interval
+from ad_bidding.compare import KINDS, MEASURED_DAYS, Ads
 from ad_bidding.dataset import CAMPAIGNS, open_test, open_training
+from live_ranking.learning.measures import gained, with_interval
 
 RESULT: Final = "ad-test.json"
 # Predicted clicks are to be this close to the real ones in each month.
@@ -138,7 +139,7 @@ def _answers(results: Sequence[Result]) -> list[dict[str, Any]]:
     counted = bidding.clicks_by_people([each for each in results if each.budget == MAIN_BUDGET])
     answers: list[dict[str, Any]] = []
     for number in (1, 2):
-        more = with_interval(counted, partial(bidding.gained, simpler=number - 1, other=number))
+        more = with_interval(counted, partial(gained, simpler=number - 1, other=number))
         name, simpler = STRATEGIES[number], STRATEGIES[number - 1]
         answers.append(
             {
