@@ -9,7 +9,8 @@ import pyarrow as pa
 from numpy.typing import NDArray
 
 from live_ranking.events import to_us
-from live_ranking.ranking.events import NEVER
+from live_ranking.ranking.descriptions import SCALE, WIDTH, Descriptions
+from live_ranking.ranking.events import _EVENTS, NEVER, run
 from live_ranking.ranking.protocol import HOUR_US
 
 TASTES = 10
@@ -49,7 +50,7 @@ class Tastes:
         return cls(written, reader, liked, at)
 
     def fill(self, con: duckdb.DuckDBPyConnection, first_day: datetime) -> None:
-        """Create the tables ``posts`` and ``likes``, as ``events.load`` does."""
+        """Create the tables and the view of ``events.load``. Nobody reposts anything."""
         start, author = to_us(first_day), "(100000 + post % 100)::UBIGINT AS author"
         con.register(
             "written", pa.table({"post": np.arange(len(self.written)), "time_us": start + self.written})
@@ -63,5 +64,15 @@ class Tastes:
                 false AS reply, false AS unsafe, time_us AS since_us, {NEVER} AS until_us FROM written;
             CREATE OR REPLACE TABLE likes AS
             SELECT reader::UBIGINT AS reader, post::UBIGINT AS post, {author},
-                min(time_us) AS since_us, {NEVER} AS until_us FROM given GROUP BY ALL
+                min(time_us) AS since_us, {NEVER} AS until_us FROM given GROUP BY ALL;
+            CREATE OR REPLACE TABLE reposts AS FROM likes LIMIT 0
         """).fetchall()
+        run(con, _EVENTS)
+
+    def describe(self) -> Descriptions:
+        """Give each post a text about its subject, with some noise."""
+        random, count = np.random.default_rng(2), len(self.written)
+        subjects = random.normal(0, 0.1, (TASTES, WIDTH))
+        text = subjects[np.arange(count) % TASTES] + random.normal(0, 0.05, (count, WIDTH))
+        whole = np.clip(np.rint(text * SCALE), -127, 127).astype(np.int8)
+        return Descriptions(np.arange(count, dtype=np.uint64), np.zeros(count, np.uint8), whole)

@@ -10,7 +10,7 @@ import numpy as np
 
 from live_ranking.events import LIKE, POST, Event
 from live_ranking.feed.popular import HALF_LIFE, MIN_LIKERS, UNSAFE
-from live_ranking.ranking.methods import SharedLikes
+from live_ranking.ranking.methods import KnownAuthors, SharedLikes
 from tests.helpers import number
 
 HOUR = 3_600_000_000
@@ -165,6 +165,21 @@ def shared_likes(
     for person in in_order(weights)[: settings.people]:
         for name, at in known.recent_likes(person, known_us - DAY).items():
             scores[name] += weights[person] * 0.5 ** ((known_us - at) / (settings.half_life_h * HOUR))
+    return {name: score for name, score in scores.items() if case.offers(name)}
+
+
+def known_authors(
+    events: list[Event], case: Case, hour_us: int, known_us: int, settings: KnownAuthors
+) -> dict[str, float]:
+    """Return the score of every post by an author whom the reader liked, if the case offers it."""
+    known, hourly = Known(events, known_us), Known(events, hour_us)
+    liked = Counter(name.split("/")[0] for name in known.recent_likes(case.reader, known_us - DAY))
+    scores = {}
+    for name, post in known.posts.items():
+        if liked[post.author] and name not in known.gone and post.seen_us >= known_us - DAY:
+            fame = (1 + len(hourly.likers(name, hour_us - DAY))) ** settings.fame
+            fading = 0.5 ** ((known_us - post.seen_us) / (settings.half_life_h * HOUR))
+            scores[name] = liked[post.author] ** settings.loyal * fame * fading
     return {name: score for name, score in scores.items() if case.offers(name)}
 
 

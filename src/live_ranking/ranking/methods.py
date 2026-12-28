@@ -1,12 +1,12 @@
 """Ways to order the posts that a case may offer.
 
-Both methods read ``posts`` and ``likes`` only up to the moment that a case names, so the same code serves an
+All of them read ``posts`` and ``likes`` only up to the moment that a case names, so the same code serves an
 hourly job and a live one. They offer the same posts, which ``cases`` defines, and differ only in the order.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Protocol
 
 import duckdb
 
@@ -22,6 +22,29 @@ LENGTH: Final = 500
 _SPARE: Final = 500
 # More cases at once need more memory.
 _BATCH: Final = 2_000
+
+
+class Method(Protocol):
+    """Finds posts for cases. ``rank`` puts them in order and leaves out what a case may not offer."""
+
+    def prepare(self, con: duckdb.DuckDBPyConnection, hour: int) -> None:
+        """Do what the cases have in common for which ``hour`` is the end of the last stored hour."""
+
+    def find(self, con: duckdb.DuckDBPyConnection) -> str:
+        """Return a query for case_id, post and score, for the cases in ``_batch``.
+
+        ``_batch`` has the columns of ``cases`` and ``known_us``, before which everything is known.
+        """
+
+
+class Popular:
+    """The order of today's feed at the end of the last stored hour."""
+
+    def prepare(self, con: duckdb.DuckDBPyConnection, hour: int) -> None:
+        pass
+
+    def find(self, con: duckdb.DuckDBPyConnection) -> str:
+        return _POPULAR_POSTS
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +74,42 @@ class SharedLikes:
     half_life_h: float = 6.0
     look_back_h: int = LOOK_BACK_US // HOUR_US
 
+    def prepare(self, con: duckdb.DuckDBPyConnection, hour: int) -> None:
+        run(con, _LINKS.format(hour=hour, look_back=self.look_back_h * HOUR_US, likers=self.likers))
+
+    def find(self, con: duckdb.DuckDBPyConnection) -> str:
+        closest = _CLOSEST.format(
+            look_back=self.look_back_h * HOUR_US,
+            likes=self.likes,
+            rare=self.rare,
+            busy=self.busy,
+            people=self.people,
+        )
+        run(con, closest)
+        return _THEIR_POSTS.format(half_life=self.half_life_h * HOUR_US)
+
+
+@dataclass(frozen=True, slots=True)
+class KnownAuthors:
+    """Finds posts by the authors whose posts the reader liked.
+
+    A post counts n ** ``loyal`` if the reader liked n posts of its author in the last day. This loses half of
+    its weight for every ``half_life_h`` hours since the post was written, and grows with the likes that the
+    post had at the end of the last stored hour: by (1 + likes) ** ``fame``.
+    """
+
+    loyal: float = 0.5
+    fame: float = 0.25
+    half_life_h: float = 2.0
+
+    def prepare(self, con: duckdb.DuckDBPyConnection, hour: int) -> None:
+        pass
+
+    def find(self, con: duckdb.DuckDBPyConnection) -> str:
+        return _BY_KNOWN_AUTHORS.format(
+            loyal=self.loyal, fame=self.fame, half_life=self.half_life_h * HOUR_US
+        )
+
 
 # The values to choose from. They are tried one setting after the other, beginning with the defaults above.
 CHOICES: Final[Mapping[str, tuple[float, ...]]] = {
@@ -58,9 +117,17 @@ CHOICES: Final[Mapping[str, tuple[float, ...]]] = {
     "rare": (0, 0.5, 1),
     "busy": (0, 0.5, 1),
     "people": (50, 200, 1000),
-    "half_life_h": (3, 6, 24),
+    "half_life_h": (0.5, 1, 2, 3, 6, 24),
+}
+AUTHOR_CHOICES: Final[Mapping[str, tuple[float, ...]]] = {
+    "loyal": (0, 0.5, 1),
+    "fame": (0, 0.25, 0.5),
+    "half_life_h": (0.5, 1, 2, 4),
 }
 
+NO_LISTS: Final = """
+CREATE OR REPLACE TABLE lists (method VARCHAR, case_id BIGINT, place BIGINT, post UBIGINT, score DOUBLE)
+"""
 _RECENT: Final = "since_us >= {hour} - {look_back} AND since_us < {hour} AND until_us >= {hour}"
 _LAST_DAY: Final = _RECENT.replace("{look_back}", str(LOOK_BACK_US))
 # What the cases of one hour have in common.
@@ -71,14 +138,15 @@ WHERE since_us >= {{hour}} - {LOOK_BACK_US} AND since_us < {{hour}} + 2 * {HOUR_
   AND NOT reply AND NOT unsafe;
 CREATE OR REPLACE TEMP TABLE _busy AS
 SELECT reader, count(*) AS likes FROM likes WHERE {_LAST_DAY} GROUP BY reader;
+CREATE OR REPLACE TEMP TABLE _fame AS
+SELECT post, count(*) AS likes,
+    sum(pow(0.5, ({{hour}} - since_us) / {HALF_LIFE.total_seconds() * 1e6})) AS trend
+FROM likes SEMI JOIN _offered USING (post) WHERE {_LAST_DAY} GROUP BY post;
 CREATE OR REPLACE TEMP TABLE _popular AS
-WITH scores AS (
-    SELECT post, sum(pow(0.5, ({{hour}} - since_us) / {HALF_LIFE.total_seconds() * 1e6})) AS score
-    FROM likes WHERE {_LAST_DAY} GROUP BY post HAVING count(*) >= {MIN_LIKERS}
-)
 SELECT * FROM (
-    SELECT unnest(list_append(p.languages, '*')) AS language, s.post, s.score
-    FROM scores s JOIN _offered p USING (post) WHERE p.since_us < {{hour}} AND p.until_us >= {{hour}}
+    SELECT unnest(list_append(p.languages, '*')) AS language, f.post, f.trend AS score
+    FROM _fame f JOIN _offered p USING (post)
+    WHERE f.likes >= {MIN_LIKERS} AND p.since_us < {{hour}} AND p.until_us >= {{hour}}
 ) QUALIFY row_number() OVER (PARTITION BY language ORDER BY score::FLOAT DESC, post) <= {{length}}
 """
 _LINKS: Final = f"""
@@ -134,22 +202,74 @@ SELECT c.id AS case_id, l.post, sum(n.weight * pow(0.5, (c.known_us - l.since_us
 FROM _closest n JOIN _batch c USING (id) JOIN likes l ON l.reader = n.person SEMI JOIN _offered USING (post)
 WHERE {_KNOWN.format(LOOK_BACK_US)} GROUP BY c.id, l.post
 """
+_BY_KNOWN_AUTHORS: Final = f"""
+WITH authors AS (
+    SELECT c.id, l.author, count(*) AS likes FROM _batch c JOIN likes l USING (reader)
+    WHERE {_KNOWN.format(LOOK_BACK_US)} GROUP BY c.id, l.author
+)
+SELECT c.id AS case_id, l.post, pow(a.likes, {{loyal}}) * pow(1 + coalesce(f.likes, 0), {{fame}})
+    * pow(0.5, (c.known_us - l.since_us) / {{half_life}}) AS score
+FROM authors a JOIN _batch c USING (id) JOIN _offered l USING (author) LEFT JOIN _fame f USING (post)
+WHERE {_KNOWN.format(LOOK_BACK_US)}
+"""
 _FILLED_UP: Final = """
 SELECT case_id, place, post, score FROM (
     SELECT case_id, post, score, row_number() OVER (PARTITION BY case_id ORDER BY popular, before) AS place
     FROM (
-        SELECT case_id, post, score, place AS before, false AS popular FROM _by_shared_likes
+        SELECT case_id, post, score, place AS before, false AS popular FROM _in_order
         UNION ALL
         SELECT case_id, post, score, place, true FROM _by_popularity SEMI JOIN _batch ON id = case_id
-        ANTI JOIN _by_shared_likes USING (case_id, post)
+        ANTI JOIN _in_order USING (case_id, post)
     )
 ) WHERE place <= {length}
 """
 
 
+def prepare_hour(con: duckdb.DuckDBPyConnection, hour: int, length: int = LENGTH) -> None:
+    """Create what all methods need for the cases for which ``hour`` is the end of the last stored hour.
+
+    * ``_offered``: the posts that these cases may offer
+    * ``_fame``: post, likes and trend, for each of them with a like in the last day
+    * ``_popular``: language, post and score, for the popular posts of each language and of all ("*")
+    * ``_busy``: how many likes each reader gave in the last day
+    """
+    run(con, _HOUR.format(hour=hour, length=length + _SPARE))
+
+
+def put_in_order(
+    con: duckdb.DuckDBPyConnection, posts: str, *, into: str = "_in_order", length: int = LENGTH
+) -> None:
+    """Create a table with the best posts of a query from ``Method.find``: case_id, post, score and place.
+
+    What the cases may not offer is left out.
+    """
+    run(con, _ORDERED.format(table=into, rows=posts, length=length))
+
+
+def batches(con: duckdb.DuckDBPyConnection, known: str) -> Iterator[tuple[int, Iterable[None]]]:
+    """Go through the cases: for each end of a last stored hour, a loop that fills ``_batch`` part by part.
+
+    The loop can be run several times. ``known`` is a column of the cases or an expression with it.
+    """
+    hours = "SELECT stored_us, min(id), max(id) FROM cases GROUP BY stored_us ORDER BY stored_us"
+
+    class Parts:
+        def __init__(self, first: int, last: int) -> None:
+            self.first, self.last = first, last
+
+        def __iter__(self) -> Iterator[None]:
+            for start in range(self.first, self.last + 1, _BATCH):
+                end = min(start + _BATCH - 1, self.last)
+                run(con, _CASES.format(known=known, first=start, last=end))
+                yield
+
+    for hour, first, last in con.execute(hours).fetchall():
+        yield hour, Parts(first, last)
+
+
 def rank(
     con: duckdb.DuckDBPyConnection,
-    shared: Mapping[str, SharedLikes],
+    methods: Mapping[str, Method],
     *,
     known: str = "stored_us",
     length: int = LENGTH,
@@ -157,37 +277,26 @@ def rank(
 ) -> None:
     """Create ``lists`` with method, case_id, place, post and score, for the cases of ``draw``.
 
-    The first method is POPULAR, the order of the feed at the end of the last stored hour. The others are the
-    settings in ``shared``, each filled up with popular posts to ``length``. They know what happened before
-    ``known``, a column of the cases or an expression with it. ``only_answers`` keeps nothing but the places
-    of right answers. That is enough for measuring, and much smaller.
+    The first method is POPULAR. The lists of the others are filled up with popular posts to ``length``. They
+    know what happened before ``known``, a column of the cases or an expression with it. ``only_answers``
+    keeps nothing but the places of right answers. That is enough for measuring, and much smaller.
     """
-    run(
-        con,
-        "CREATE OR REPLACE TABLE lists"
-        " (method VARCHAR, case_id BIGINT, place BIGINT, post UBIGINT, score DOUBLE)",
-    )
+    run(con, NO_LISTS)
     keep = "SEMI JOIN answers USING (case_id, post)" if only_answers else ""
     add = f"INSERT INTO lists SELECT $method, case_id, place, post, score FROM ({{rows}}) {keep}"
-    hours = "SELECT stored_us, min(id), max(id) FROM cases GROUP BY stored_us ORDER BY stored_us"
-    for hour, first, last in con.execute(hours).fetchall():
-        run(con, _HOUR.format(hour=hour, length=length + _SPARE))
-        run(con, _CASES.format(known=known, first=first, last=last))
-        run(con, _ORDERED.format(table="_by_popularity", rows=_POPULAR_POSTS, length=length))
+    for hour, parts in batches(con, known):
+        prepare_hour(con, hour, length)
+        run(
+            con,
+            "CREATE OR REPLACE TEMP TABLE _by_popularity"
+            " (case_id BIGINT, post UBIGINT, score DOUBLE, place BIGINT)",
+        )
+        for _ in parts:
+            put_in_order(con, Popular().find(con), length=length)
+            run(con, "INSERT INTO _by_popularity BY NAME FROM _in_order")
         run(con, add.format(rows="FROM _by_popularity"), {"method": POPULAR})
-        for name, settings in shared.items():
-            look_back = settings.look_back_h * HOUR_US
-            run(con, _LINKS.format(hour=hour, look_back=look_back, likers=settings.likers))
-            closest = _CLOSEST.format(
-                look_back=look_back,
-                likes=settings.likes,
-                rare=settings.rare,
-                busy=settings.busy,
-                people=settings.people,
-            )
-            theirs = _THEIR_POSTS.format(half_life=settings.half_life_h * HOUR_US)
-            for start in range(first, last + 1, _BATCH):
-                run(con, _CASES.format(known=known, first=start, last=min(start + _BATCH - 1, last)))
-                run(con, closest)
-                run(con, _ORDERED.format(table="_by_shared_likes", rows=theirs, length=length))
+        for name, method in methods.items():
+            method.prepare(con, hour)
+            for _ in parts:
+                put_in_order(con, method.find(con), length=length)
                 run(con, add.format(rows=_FILLED_UP.format(length=length)), {"method": name})
