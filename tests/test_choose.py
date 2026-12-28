@@ -1,7 +1,7 @@
 """How settings are chosen, on made-up days in the place of the real ones."""
 
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +16,7 @@ from live_ranking.learning.kinds import Kind
 from live_ranking.ranking import cases, choose, chosen, cli, towers
 from live_ranking.ranking.choose import one_after_the_other
 from live_ranking.ranking.freshness import SIDES
-from live_ranking.ranking.methods import CHOICES
+from live_ranking.ranking.methods import CHOICES, Method
 from live_ranking.ranking.protocol import DAY, HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY
 from live_ranking.ranking.ranker import FACTS, NUMBERS
 from live_ranking.storage.store import Store
@@ -150,7 +150,21 @@ def test_the_ranker_is_compared_with_every_method(
         Kind("boosted trees", trees.fit, (trees.Settings((), NUMBERS, 7, 40),)),
     )
     monkeypatch.setattr(choose, "KINDS", kinds)
+    taken, sources = [], choose.sources
+
+    def recorded(folder: Path, learned: str, days: Sequence[datetime]) -> Mapping[str, Method]:
+        taken.append((learned, tuple(days)))
+        return sources(folder, learned, days)
+
+    monkeypatch.setattr(choose, "sources", recorded)
     found = choose.second_step(made_up, folder)
+    (first, second), thursday = LEARNING_DAYS, (LEARNING_DAYS[1], SETTINGS_DAY)
+    # The towers of the first day do not know the likes of the second, from which the ranker learns.
+    assert taken == [
+        (choose.LEARNED_ON_THE_FIRST_DAY, (first, second)),
+        (choose.LEARNED, thursday),
+        (choose.LEARNED_ON_THE_FIRST_DAY, thursday),
+    ]
     methods = found["comparison"]["readers"]["all"]["methods"]
     assert list(methods) == [
         "popular", "known authors", "people who liked the same posts", "two towers", "logistic regression",

@@ -111,6 +111,16 @@ def test_the_quick_search_finds_the_same_as_sorting_everything(
     assert np.isin(places, allowed).all()
 
 
+def test_the_quick_search_notices_a_misleading_sample(monkeypatch: Any) -> None:
+    monkeypatch.setattr(towers, "_SAMPLE", 200)
+    offer = _Offer.of(np.ones(6000, np.int64), 1)
+    scores = np.random.default_rng(1).random(6000).astype(np.float32)
+    # Few posts have a high score, but all of them are in the sample.
+    scores[offer.sample[:60]] += 10
+    _, found = offer.best(scores, 400)
+    np.testing.assert_array_equal(np.sort(found)[::-1], np.sort(scores)[::-1][:400])
+
+
 def test_examples_know_only_what_was_stored(world: Any) -> None:
     """The examples of an hour stay the same if everything after it is missing, except for the answers."""
     con, descriptions, _ = world
