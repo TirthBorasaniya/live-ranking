@@ -1,12 +1,13 @@
 """Fresh against hourly counters, on made-up days."""
 
 from collections.abc import Mapping
+from typing import Any
 
 import duckdb
 import numpy as np
 import pytest
 
-from live_ranking.features import batch
+from live_ranking.features import batch, parity, stream
 from live_ranking.learning import trees
 from live_ranking.learning.kinds import Kind
 from live_ranking.ranking import cases, freshness
@@ -34,7 +35,9 @@ def prepared(seed: int = 2) -> tuple[duckdb.DuckDBPyConnection, Mapping[str, Met
 @pytest.fixture(scope="module")
 def collected() -> duckdb.DuckDBPyConnection:
     con, sources = prepared()
-    assert freshness.collect(con, sources) == 0
+    replay = freshness.collect(con, sources)
+    assert replay.late == 0
+    assert replay.compared > 100
     return con
 
 
@@ -56,6 +59,21 @@ def test_the_job_counts_until_a_minute_before_the_case(collected: duckdb.DuckDBP
         for name in COUNTER_NAMES:
             values = np.ma.filled(expected[name].astype(float), np.nan)
             np.testing.assert_allclose(rows[name].to_numpy(), values, rtol=1e-6, err_msg=f"{side}: {name}")
+
+
+def test_a_job_that_counts_differently_is_not_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    con, sources = prepared()
+    compute = stream.compute
+
+    def wrong(con: duckdb.DuckDBPyConnection, *args: Any, into: str, **options: Any) -> int:
+        late = compute(con, *args, into=into, **options)
+        if "post_likes_1h" in [row[0] for row in con.execute(f"DESCRIBE {into}").fetchall()]:
+            con.execute(f"UPDATE {into} SET post_likes_1h = post_likes_1h + 1 WHERE id % 50 = 0")
+        return late
+
+    monkeypatch.setattr(stream, "compute", wrong)
+    with pytest.raises(parity.Unproven, match="post_likes_1h"):
+        freshness.collect(con, sources)
 
 
 def test_only_the_counters_differ_for_the_same_posts(collected: duckdb.DuckDBPyConnection) -> None:
@@ -85,7 +103,7 @@ def test_every_side_is_ranked_in_parts_as_in_one_go() -> None:
     models = dict.fromkeys(SIDES, AnyOrder())
     found = []
     for parts in (1, 3):
-        assert freshness.rank(con, sources, models, parts=parts) == 0
+        assert freshness.rank(con, sources, models, parts=parts).late == 0
         found.append(con.execute("FROM lists ORDER BY ALL").fetchall())
         assert con.execute("FROM cases ORDER BY id").fetchall() == before
     assert found[0] == found[1]

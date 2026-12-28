@@ -13,6 +13,7 @@ to a minute later than its time, in a random order.
 
 import tempfile
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any, Final
@@ -21,7 +22,7 @@ import duckdb
 import numpy as np
 import pyarrow as pa
 
-from live_ranking.features import stream
+from live_ranking.features import batch, parity, stream
 from live_ranking.features.definitions import Definitions
 from live_ranking.learning.kinds import Kind, Model
 from live_ranking.learning.measures import by_people, gained, ratio, with_interval
@@ -63,6 +64,8 @@ _COUNTERS: Final = {
     kind: Definitions(tuple(each for each in COUNTERS.features if each.per[0] == kind)) for kind in _ASKED
 }
 _CASES_AT_ONCE: Final = 2000
+# One of this many answers of the job is compared with SQL.
+_COMPARED: Final = 50
 _OF_PAIRS: Final = tuple(each.name for each in _COUNTERS["reader"].features if "author" in each.per)
 _OF_ALL: Final = tuple(each.name for each in _COUNTERS["reader"].features if "author" not in each.per)
 _FRESH_COUNTERS: Final = f"""
@@ -77,12 +80,23 @@ LEFT JOIN _fresh_reader b ON b.case_id = k.case_id AND b.author = k.author
 """
 
 
+@dataclass(frozen=True, slots=True)
+class Replay:
+    """How many lines came too late for the job, and how many of its values were compared with SQL."""
+
+    late: int = 0
+    compared: int = 0
+
+    def __add__(self, other: "Replay") -> "Replay":
+        return Replay(self.late + other.late, self.compared + other.compared)
+
+
 def collect(
     con: duckdb.DuckDBPyConnection, sources: Mapping[str, Method], *, others: int | None = None
-) -> int:
+) -> Replay:
     """Create ``hourly`` and ``fresh`` with the candidates of all cases, and ``fresh_counters`` for them.
 
-    ``hourly`` also has the hourly counters. Returns how many lines came too late for the job.
+    ``hourly`` also has the hourly counters.
     """
     candidates = Candidates(sources, others=others)
     for number, told in enumerate(hourly_rows(con, candidates)):
@@ -97,21 +111,22 @@ def collect(
             candidates.find(con)
             _keep(con, "fresh", "_candidates", first=first)
             first = False
-    late = sum(_stream(con, kind) for kind in _ASKED)
+    told = [_stream(con, kind) for kind in _ASKED]
     run(con, _FRESH_COUNTERS)
-    return late
+    return Replay(sum(each.late for each in told), sum(each.compared for each in told))
 
 
 def _keep(con: duckdb.DuckDBPyConnection, name: str, source: str, *, first: bool) -> None:
     run(con, f"{f'CREATE OR REPLACE TABLE {name} AS' if first else f'INSERT INTO {name}'} FROM {source}")
 
 
-def _stream(con: duckdb.DuckDBPyConnection, kind: str) -> int:
+def _stream(con: duckdb.DuckDBPyConnection, kind: str) -> Replay:
     """Create a table with the counters of one kind that the job gives one minute before each case.
 
-    It gets all events that may count. Its files are removed afterwards. Returns how many lines came too late.
+    It gets all events that may count. Its files are removed afterwards. Some of its answers are compared with
+    those of the SQL engine. Raises if one differs.
     """
-    key = "post" if kind == "post" else "author"
+    key, definitions = "post" if kind == "post" else "author", _COUNTERS[kind]
     run(
         con,
         f"""CREATE OR REPLACE TABLE _requested AS
@@ -124,15 +139,21 @@ def _stream(con: duckdb.DuckDBPyConnection, kind: str) -> int:
     with tempfile.TemporaryDirectory() as folder:
         late = stream.compute(
             con,
-            _COUNTERS[kind],
+            definitions,
             stream.Job(Path(folder), memory="4g", packed=True),
             events="_replayed",
             requests="_requested",
             into="_answered",
             shuffle_ms=LATE_US // 1000,
         )
+    run(con, f"CREATE OR REPLACE TABLE _some AS FROM _requested WHERE id % {_COMPARED} = 0")
+    batch.compute(con, definitions, events="_replayed", requests="_some", into="_expected")
+    run(con, "CREATE OR REPLACE TABLE _given AS FROM _answered SEMI JOIN _some USING (id)")
+    found = parity.compare(con, definitions, "_expected", "_given")
+    if found["different"]:
+        raise parity.Unproven(f"the job counts differently than SQL: {found['different']}")
     run(con, f"CREATE OR REPLACE TABLE _fresh_{kind} AS FROM _requested JOIN _answered USING (id)")
-    return late
+    return Replay(late, found["values"])
 
 
 def told(con: duckdb.DuckDBPyConnection, side: str, cases: str = "true") -> pa.Table:
@@ -161,27 +182,26 @@ def rank(
     models: Mapping[str, Model],
     *,
     parts: int = 3,
-) -> int:
+) -> Replay:
     """Create ``lists`` with the places of the right answers in the order of each side.
 
     The day is done in some parts, because the candidates of all cases would need much memory and space.
-    Returns how many lines came too late for the job.
     """
     run(con, methods.NO_LISTS)
     run(con, "CREATE OR REPLACE TABLE _all_cases AS FROM cases")
     ((first, last),) = con.execute("SELECT min(stored_us), max(stored_us) + 1 FROM _all_cases").fetchall()
-    late, length = 0, (last - first) // parts + 1
+    replay, length = Replay(), (last - first) // parts + 1
     for start in range(first, last, length):
         some = f"stored_us >= {start} AND stored_us < {start + length}"
         run(con, f"CREATE OR REPLACE TABLE cases AS FROM _all_cases WHERE {some}")
-        late += collect(con, sources)
+        replay += collect(con, sources)
         ((first_case, last_case),) = con.execute("SELECT min(id), max(id) FROM cases").fetchall()
         for side, model in models.items():
             for case in range(first_case, last_case + 1, _CASES_AT_ONCE):
                 some = told(con, side, f"case_id BETWEEN {case} AND {case + _CASES_AT_ONCE - 1}")
                 add_to_lists(con, side, with_facts(some), model)
     run(con, "CREATE OR REPLACE TABLE cases AS FROM _all_cases")
-    return late
+    return replay
 
 
 def by_age(con: duckdb.DuckDBPyConnection, sides: Sequence[str]) -> dict[str, Any]:

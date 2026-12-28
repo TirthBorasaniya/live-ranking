@@ -9,7 +9,7 @@ from typing import Any, Final
 
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable
-from live_ranking.features import stream
+from live_ranking.features import parity, stream
 from live_ranking.ranking import choose, text
 from live_ranking.ranking.descriptions import describe
 from live_ranking.ranking.protocol import HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY, Sealed
@@ -33,6 +33,7 @@ EXPECTED: Final = (
     results.NotReproducible,
     text.ModelProblem,
     stream.JobFailed,
+    parity.Unproven,
     FileNotFoundError,
 )
 

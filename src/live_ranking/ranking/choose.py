@@ -272,20 +272,21 @@ def freshness(store: Store, folder: Path) -> dict[str, Any]:
     with loaded(store, day - DAY, day + DAY) as con:
         cases.draw(con, day)
         found = sources(folder, LEARNED_ON_THE_FIRST_DAY, (day - DAY, day))
-        late = fresh.collect(con, found, others=OTHERS)
+        replay = fresh.collect(con, found, others=OTHERS)
         ((asked,),) = con.execute("SELECT count(*) FROM fresh_counters").fetchall()
         models = fresh.learn(con, kind, chosen.RANKER_SETTINGS)
     with loaded(store, SETTINGS_DAY - DAY, SETTINGS_DAY + DAY) as con:
         told = cases.draw(con, SETTINGS_DAY, percent=FRESH_PERCENT)
         found = sources(folder, LEARNED_ON_THE_FIRST_DAY, (SETTINGS_DAY - DAY, SETTINGS_DAY))
-        late += fresh.rank(con, found, models)
+        replay += fresh.rank(con, found, models)
         return {
             "day": SETTINGS_DAY.date().isoformat(),
             "ranker": {"kind": kind.name, "settings": asdict(chosen.RANKER_SETTINGS)},
             "cases": told,
             "percent_of_the_readers": FRESH_PERCENT,
             "posts_to_learn_from": asked,
-            "events_too_late_for_the_job": late,
+            "events_too_late_for_the_job": replay.late,
+            "values_of_the_job_compared_with_sql": replay.compared,
             "comparison": compare(con, fresh.SIDES),
             "by_age_of_the_liked_post": fresh.by_age(con, fresh.SIDES),
         }

@@ -189,6 +189,7 @@ def test_fresh_counters_are_compared_with_hourly_ones(
     found = choose.freshness(made_up, folder)
     assert list(found["comparison"]["readers"]["all"]["methods"]) == list(SIDES)
     assert found["events_too_late_for_the_job"] == 0
+    assert found["values_of_the_job_compared_with_sql"] > 100
     assert found["ranker"]["kind"] == chosen.RANKER
 
 
