@@ -26,11 +26,12 @@ from numpy.typing import NDArray
 from ad_bidding import clicks, protocol
 from ad_bidding.bids import Pace, PriceEvidence, Strategy, best_fixed_bid, spending_factor
 from ad_bidding.clicks import Period
-from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, Model, predict
+from ad_bidding.compare import MEASURED_DAYS, SETTINGS_DAYS, predict
 from ad_bidding.dataset import AHEAD_US, CAMPAIGNS, open_training
 from ad_bidding.replay import DAY_US, Bought, Day, replay
 from live_ranking.learning import logistic
 from live_ranking.learning.facts import Floats
+from live_ranking.learning.kinds import Model
 from live_ranking.learning.measures import GROUPS, choose, gained, losses, unexplained, with_interval
 
 # Shares of what a campaign usually spent per day. The second one decides which strategy is used.

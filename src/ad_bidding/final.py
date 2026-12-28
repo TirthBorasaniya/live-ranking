@@ -20,6 +20,7 @@ from ad_bidding.bids import best_fixed_bid, clicks_of_fixed_bid
 from ad_bidding.clicks import Period
 from ad_bidding.compare import KINDS, MEASURED_DAYS, Ads
 from ad_bidding.dataset import CAMPAIGNS, open_test, open_training
+from live_ranking.learning.kinds import learn
 from live_ranking.learning.measures import gained, with_interval
 
 RESULT: Final = "ad-test.json"
@@ -103,7 +104,7 @@ def _report(con: duckdb.DuckDBPyConnection, periods: Sequence[Period]) -> dict[s
     campaigns: list[Campaign] = []
     for period in periods:
         rows = clicks.learning_rows(con, period.first)
-        models = compare.learn(rows, {kind.name: (kind, protocol.MODELS[kind.name]) for kind in KINDS})
+        models = learn(rows, {kind.name: (kind, protocol.MODELS[kind.name]) for kind in KINDS})
         predicted.append(compare.predict(con, period, models, "offered"))
         past = bidding.past_days(rows, models[protocol.CLICK_MODEL])
         requests = {name: per_day(name) for name in period.campaigns}

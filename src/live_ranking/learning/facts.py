@@ -56,4 +56,4 @@ class Vocabulary:
             pc.fill_null(pc.index_in(column(table, fact), pa.array(values, pa.string())), -1).to_numpy() + 1
             for fact, values in self.known.items()
         ]
-        return np.column_stack(found).astype(np.int32)
+        return np.column_stack(found or [np.empty((table.num_rows, 0))]).astype(np.int32)

@@ -11,14 +11,14 @@ No model is judged on days that led to its settings:
    regression: in step 1 the level hardly moved, so those days cannot tell.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import date
 from functools import partial
 from itertools import product
 from pathlib import Path
-from typing import Any, Final, Protocol
+from typing import Any, Final
 
 import duckdb
 import numpy as np
@@ -31,6 +31,7 @@ from ad_bidding.dataset import CAMPAIGNS, open_training
 from live_ranking.learning import logistic, network, trees
 from live_ranking.learning.calibration import Rule, correct
 from live_ranking.learning.facts import Floats
+from live_ranking.learning.kinds import Kind, Model, learn
 from live_ranking.learning.measures import (
     by_people,
     choose,
@@ -61,19 +62,6 @@ _MORE: Final = ("floor", "size*visibility")
 _FEW_VALUES: Final = ("campaign", "exchange", "size", "visibility", "format", "system", "browser")
 _MINUTE_US: Final = 60_000_000
 _HOUR_US: Final = 60 * _MINUTE_US
-
-
-class Model(Protocol):
-    def predict(self, table: pa.Table) -> Floats: ...
-
-
-@dataclass(frozen=True, slots=True)
-class Kind:
-    """One kind of model with the settings that it may choose from."""
-
-    name: str
-    learn: Callable[[pa.Table, Floats, Floats, Any], Model]
-    settings: tuple[Any, ...]
 
 
 # From the simplest to the most complex. The first one knows the campaign only, so it predicts its average.
@@ -151,13 +139,6 @@ def _measure(con: duckdb.DuckDBPyConnection, period: Period, settings: Mapping[s
     """Let every kind of model learn what was known before a period, and predict its ads."""
     rows = clicks.learning_rows(con, period.first)
     return predict(con, period, learn(rows, {kind.name: (kind, settings[kind.name]) for kind in KINDS}))
-
-
-def learn(rows: tuple[pa.Table, Floats, Floats], wanted: Mapping[str, tuple[Kind, Any]]) -> dict[str, Model]:
-    """Let several models learn from the same rows."""
-    with ThreadPoolExecutor(3) as pool:
-        models = pool.map(lambda each: each[0].learn(*rows, each[1]), wanted.values())
-        return dict(zip(wanted, models, strict=True))
 
 
 def predict(
