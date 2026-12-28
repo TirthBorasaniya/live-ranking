@@ -23,7 +23,9 @@ from live_ranking.ranking.ranker import (
     TOWERS,
     Candidates,
     add_to_lists,
+    found_by,
     hourly_rows,
+    numbers_from,
     with_facts,
 )
 from live_ranking.ranking.towers import FoundByTowers
@@ -85,6 +87,18 @@ def test_candidates_are_the_first_posts_of_each_method() -> None:
     pairs = "SELECT count(*), count(DISTINCT (case_id, post)) FROM rows"
     ((every, different),) = con.execute(pairs).fetchall()
     assert every == different
+
+
+def test_the_other_methods_find_the_same_posts_without_the_towers() -> None:
+    con, every = collected()
+    left = (POPULAR, SHARED, AUTHORS)
+    sources: Mapping[str, Method] = {SHARED: SharedLikes(), AUTHORS: KnownAuthors()}
+    own = pa.concat_tables(list(hourly_rows(con, Candidates(sources, each=EACH))))
+    names = ["case_id", "post", "author", *numbers_from(left)]
+    assert found_by(every, left).select(names).equals(own.select(names))
+    assert 500 < own.num_rows < every.num_rows == found_by(every, (*left, TOWERS)).num_rows
+    assert set(NUMBERS) - set(names) == {"towers_place", "towers_score"}
+    assert numbers_from((*left, TOWERS)) == NUMBERS
 
 
 def test_the_age_of_a_post_counts_at_the_moment_of_the_case() -> None:

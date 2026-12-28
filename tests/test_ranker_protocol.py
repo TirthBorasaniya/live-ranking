@@ -18,7 +18,14 @@ from live_ranking.ranking import chosen, towers
 from live_ranking.ranking.choose import FRESH_PERCENT, OTHERS, TEACHERS_PERCENT
 from live_ranking.ranking.events import COUNTERS, DEFINITIONS, load
 from live_ranking.ranking.freshness import LATE_US
-from live_ranking.ranking.methods import AUTHOR_CHOICES, CHOICES, LENGTH, KnownAuthors, SharedLikes
+from live_ranking.ranking.methods import (
+    AUTHOR_CHOICES,
+    CHOICES,
+    LENGTH,
+    POPULAR,
+    KnownAuthors,
+    SharedLikes,
+)
 from live_ranking.ranking.models import KINDS
 from live_ranking.ranking.protocol import (
     CASE_HOURS,
@@ -34,9 +41,10 @@ from live_ranking.ranking.protocol import (
     SETTINGS_DAY,
     STORED_AFTER_US,
     TEST_DAY,
+    WORTH_KEEPING,
     Sealed,
 )
-from live_ranking.ranking.ranker import COUNTER_NAMES, EACH, FACTS, NUMBERS
+from live_ranking.ranking.ranker import AUTHORS, COUNTER_NAMES, EACH, FACTS, NUMBERS, SHARED, numbers_from
 from live_ranking.storage.store import HOUR, Store
 from tests.memory import MemoryStore
 
@@ -193,6 +201,12 @@ def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:
     assert f"from the right answers among its posts and {OTHERS} others per case" in LINES
     assert f"answers for {LATE_US // 1_000_000} seconds before the case" in LINES
     assert f"is measured for {FRESH_PERCENT}% of the readers" in LINES
+
+
+def test_the_text_names_the_rule_for_the_two_towers() -> None:
+    left = numbers_from([POPULAR, SHARED, AUTHORS])
+    assert f"from the posts of the three other methods and {len(left)} numbers" in LINES
+    assert f"has less than {WORTH_KEEPING:.0%} less NDCG on Thursday, the towers are left out" in LINES
 
 
 def test_the_text_names_the_models() -> None:

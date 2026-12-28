@@ -49,6 +49,7 @@ they learn stays in the folder `ranker` next to these hours.
 | `known-authors` | Choose how to show new posts of authors whom the reader liked |
 | `towers` | Teach the two towers and choose their settings |
 | `ranker` | Teach the ranker, choose its model, and compare all methods |
+| `without-towers` | Test whether the ranker needs the two towers |
 | `freshness` | Compare counters from the Flink job with hourly ones. Needs Java. |
 
 ## Results files

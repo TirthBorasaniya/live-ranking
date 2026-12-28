@@ -19,6 +19,8 @@ READERS_PERCENT: Final = 5
 # The first places of a list that count for recall, and for the NDCG, by which lists are chosen.
 FOUND_AMONG: Final = 100
 SEEN_FIRST: Final = 30
+# The ranker does without the two towers if this costs it less than this share of its NDCG.
+WORTH_KEEPING: Final = 0.02
 # With fewer likes in the last day, a reader counts as one with few likes.
 MANY_LIKES: Final = 5
 # Nothing older than this counts, seen from the case or from the last stored hour.

@@ -83,6 +83,7 @@ def _parser() -> argparse.ArgumentParser:
         ("known-authors", _of_store(choose.known_authors), "choose how to show posts of known authors"),
         ("towers", _of_folder(choose.two_towers), "teach the two towers and choose their settings"),
         ("ranker", _of_folder(choose.second_step), "choose the model of the ranker and compare all methods"),
+        ("without-towers", _of_folder(choose.without_towers), "test whether the ranker needs the towers"),
         ("freshness", _of_folder(choose.freshness), "compare fresh with hourly counters (needs Java)"),
     ):
         commands.add_parser(name, help=about, description=about).set_defaults(run=run)

@@ -139,6 +139,10 @@ Three kinds of models learn. For each kind, the setting with the highest NDCG on
 | Boosted trees | 15 or 63 leaves; 200 or 400 trees |
 | Neural network, on the same steps | Products of vectors, or a hidden layer of 32 |
 
+**Does the ranker need the two towers?** They are its most complex part: two networks, a vector for every text, and a
+search among all posts. The chosen model therefore learns once more without them, from the posts of the three other
+methods and 20 numbers. If this ranker has less than 2% less NDCG on Thursday, the towers are left out.
+
 ## Measures
 
 - **NDCG at 30** decides. It is 1 if the right answers come first, and lower the later they come. Only the first 30

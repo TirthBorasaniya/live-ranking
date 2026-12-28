@@ -4,13 +4,15 @@ For each case, the first posts of every method are put together. A model then pr
 likes each of them, from the shared counters, the age of the post, and what the methods say about it.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
+from functools import reduce
 from typing import Final
 
 import duckdb
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 from numpy.typing import NDArray
 
 from live_ranking.features import batch
@@ -71,6 +73,14 @@ _ROWS: Final = f"""
 SELECT k.*, {", ".join(f"n.{name}::FLOAT AS {name}" for name in COUNTER_NAMES)}
 FROM {{candidates}} k JOIN ({{counters}}) n USING (case_id, post) ORDER BY k.case_id, k.post
 """
+
+
+def numbers_from(sources: Collection[str]) -> tuple[str, ...]:
+    """Return the NUMBERS that are left if only these methods add posts."""
+    others = {
+        f"{source}_{what}" for source in SOURCES if source not in sources for what in ("place", "score")
+    }
+    return tuple(name for name in NUMBERS if name not in others)
 
 
 def hourly_counters(con: duckdb.DuckDBPyConnection, hour: int, candidates: str) -> str:
@@ -193,6 +203,11 @@ def hourly_rows(con: duckdb.DuckDBPyConnection, candidates: Candidates) -> Itera
         for first, last in parts:
             some = f"WHERE case_id BETWEEN {first} AND {last}"
             yield rows(con, f"(FROM _of_hour {some})", f"FROM _counted {some}")
+
+
+def found_by(rows: pa.Table, sources: Collection[str]) -> pa.Table:
+    """Return the candidates that at least one of these methods found."""
+    return rows.filter(reduce(pc.or_, [pc.is_valid(rows[f"{source}_place"]) for source in sources]))
 
 
 def with_facts(rows: pa.Table) -> pa.Table:

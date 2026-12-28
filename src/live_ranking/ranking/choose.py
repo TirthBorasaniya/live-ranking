@@ -16,12 +16,13 @@ import duckdb
 import pyarrow as pa
 
 from live_ranking.events import HourUnavailable
+from live_ranking.learning.facts import Floats
 from live_ranking.learning.kinds import Model, learn
 from live_ranking.ranking import cases, chosen, methods, ranker, towers
 from live_ranking.ranking import freshness as fresh
 from live_ranking.ranking.compare import compare, measure
 from live_ranking.ranking.descriptions import Descriptions
-from live_ranking.ranking.events import load
+from live_ranking.ranking.events import load, run
 from live_ranking.ranking.methods import (
     AUTHOR_CHOICES,
     CHOICES,
@@ -31,8 +32,23 @@ from live_ranking.ranking.methods import (
     SharedLikes,
 )
 from live_ranking.ranking.models import KINDS
-from live_ranking.ranking.protocol import DAY, HISTORY_DAY, HOUR_US, LEARNING_DAYS, SETTINGS_DAY
-from live_ranking.ranking.ranker import SOURCES, Candidates, add_to_lists, hourly_rows, with_facts
+from live_ranking.ranking.protocol import (
+    DAY,
+    HISTORY_DAY,
+    HOUR_US,
+    LEARNING_DAYS,
+    SETTINGS_DAY,
+    WORTH_KEEPING,
+)
+from live_ranking.ranking.ranker import (
+    SOURCES,
+    Candidates,
+    add_to_lists,
+    found_by,
+    hourly_rows,
+    numbers_from,
+    with_facts,
+)
 from live_ranking.ranking.towers import FoundByTowers, Towers
 from live_ranking.storage.store import Store, missing_hours
 
@@ -43,6 +59,9 @@ if TYPE_CHECKING:
 AUTHORS: Final = "known authors"
 SHARED: Final = "people who liked the same posts"
 TOWERS: Final = "two towers"
+# The ranker with and without the last of them.
+WITH: Final = "with the two towers"
+WITHOUT: Final = "without the two towers"
 # The settings day has three days before it. They show what a longer memory would bring.
 MEMORIES_H: Final = (24, 48, 72)
 # The towers learn from the likes of more readers than the cases have, because there is one vector per author.
@@ -195,12 +214,10 @@ def second_step(store: Store, folder: Path) -> dict[str, Any]:
     with loaded(store, day - DAY, day + DAY) as con:
         done("loading two days")
         cases.draw(con, day)
-        found = Candidates(sources(folder, LEARNED_ON_THE_FIRST_DAY, (day - DAY, day)), others=OTHERS)
-        rows = with_facts(pa.concat_tables(list(hourly_rows(con, found))))
+        rows = _to_learn_from(con, sources(folder, LEARNED_ON_THE_FIRST_DAY, (day - DAY, day)))
     done("finding candidates and counting")
-    happened, weight = (rows[name].to_numpy() for name in ("happened", "weight"))
     wanted = {f"{kind.name} {n}": (kind, each) for kind in KINDS for n, each in enumerate(kind.settings)}
-    models = learn((rows, happened, weight), wanted, at_once=1)
+    models = learn(rows, wanted, at_once=1)
     done("learning all models")
     with loaded(store, SETTINGS_DAY - DAY, SETTINGS_DAY + DAY) as con:
         told, two_days = cases.draw(con, SETTINGS_DAY), (SETTINGS_DAY - DAY, SETTINGS_DAY)
@@ -225,8 +242,8 @@ def second_step(store: Store, folder: Path) -> dict[str, Any]:
     return {
         "day": SETTINGS_DAY.date().isoformat(),
         "cases": told,
-        "rows_to_learn_from": rows.num_rows,
-        "right_answers_among_them": int(happened.sum()),
+        "rows_to_learn_from": rows[0].num_rows,
+        "right_answers_among_them": int(rows[1].sum()),
         "right_answers_among_the_candidates": reached,
         "tried": tried,
         "comparison": compared,
@@ -234,12 +251,62 @@ def second_step(store: Store, folder: Path) -> dict[str, Any]:
     }
 
 
+def _to_learn_from(
+    con: duckdb.DuckDBPyConnection, found: Mapping[str, Method]
+) -> tuple[pa.Table, Floats, Floats]:
+    """Return what is known about some posts of each case, which of them were liked, and their weights."""
+    rows = with_facts(pa.concat_tables(list(hourly_rows(con, Candidates(found, others=OTHERS)))))
+    return rows, rows["happened"].to_numpy(), rows["weight"].to_numpy()
+
+
+def without_towers(store: Store, folder: Path) -> dict[str, Any]:
+    """Compare the chosen ranker with one that does without the two towers.
+
+    This one gets no posts from them, and knows neither their places nor their scores. It learns and is
+    measured in the same way.
+    """
+    day, two_days = LEARNING_DAYS[-1], (SETTINGS_DAY - DAY, SETTINGS_DAY)
+    kind = next(each for each in KINDS if each.name == chosen.RANKER)
+    takes = {WITH: SOURCES, WITHOUT: [source for source in SOURCES if source != ranker.TOWERS]}
+    models: dict[str, Model] = {}
+    with loaded(store, day - DAY, day + DAY) as con:
+        cases.draw(con, day)
+        every = sources(folder, LEARNED_ON_THE_FIRST_DAY, (day - DAY, day))
+        for name, some in takes.items():
+            rows = _to_learn_from(con, {source: every[source] for source in every if source in some})
+            settings = replace(chosen.RANKER_SETTINGS, numbers=numbers_from(some))
+            models[name] = kind.learn(*rows, settings)
+    with loaded(store, SETTINGS_DAY - DAY, SETTINGS_DAY + DAY) as con:
+        told = cases.draw(con, SETTINGS_DAY)
+        run(con, methods.NO_LISTS)
+        every = sources(folder, LEARNED_ON_THE_FIRST_DAY, two_days)
+        reached = rank_with(con, Candidates(every), models, takes)
+        readers = compare(con, [WITH, WITHOUT])["readers"]
+    less = readers["all"]["methods"][WITHOUT]["more_ndcg_than"][WITH]
+    return {
+        "day": SETTINGS_DAY.date().isoformat(),
+        "cases": told,
+        "numbers": {name: len(numbers_from(some)) for name, some in takes.items()},
+        "right_answers_among_the_candidates": {
+            WITH: reached["all"],
+            WITHOUT: reached[f"all but {ranker.TOWERS}"],
+        },
+        "readers": readers,
+        "loss": {"value": -less["value"], "low": -less["high"], "high": -less["low"]},
+        "left_out": -less["value"] < WORTH_KEEPING,
+    }
+
+
 def rank_with(
-    con: duckdb.DuckDBPyConnection, candidates: Candidates, models: Mapping[str, Model]
+    con: duckdb.DuckDBPyConnection,
+    candidates: Candidates,
+    models: Mapping[str, Model],
+    takes: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, float]:
     """Add the order of each model to ``lists``. Returns which share of the right answers it could find.
 
     The share is given for the candidates of all methods together, of each one, and of all but one.
+    ``takes`` names the methods whose posts a model gets, if not of all.
     """
     any_of: dict[str, Sequence[str]] = {"all": SOURCES, **{source: [source] for source in SOURCES}}
     any_of |= {f"all but {source}": [each for each in SOURCES if each != source] for source in SOURCES}
@@ -260,7 +327,8 @@ def rank_with(
         con.unregister("_told")
         known = with_facts(rows)
         for name, model in models.items():
-            add_to_lists(con, name, known, model)
+            some = found_by(known, takes[name]) if takes else known
+            add_to_lists(con, name, some, model)
     ((answers, drawn),) = con.execute(
         "SELECT (SELECT count(*) FROM answers), (SELECT count(*) FROM cases)"
     ).fetchall()

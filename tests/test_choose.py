@@ -8,10 +8,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+import pyarrow as pa
 import pytest
 
 from live_ranking.events import Event, HourUnavailable, to_us
 from live_ranking.learning import logistic, trees
+from live_ranking.learning.facts import Floats
 from live_ranking.learning.kinds import Kind
 from live_ranking.ranking import cases, choose, chosen, cli, towers
 from live_ranking.ranking.choose import one_after_the_other
@@ -191,6 +193,31 @@ def test_the_ranker_is_compared_with_every_method(
     assert shares["all"] >= shares["all but towers"] >= shares["shared"] > 0
     assert shares["all"] >= methods["boosted trees"]["recall"]["value"] * 0.9
     assert found["rows_to_learn_from"] > found["right_answers_among_them"] > 100
+
+
+def test_the_other_ranker_knows_nothing_from_the_towers(
+    taught: dict[str, Any], made_up: Store, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    learned = []
+
+    def learn(rows: pa.Table, happened: Floats, weight: Floats, settings: trees.Settings) -> trees.Trees:
+        places, scores = (rows[name].to_numpy() for name in ("towers_place", "towers_score"))
+        learned.append((settings.numbers, np.isnan(places).all(), np.isnan(scores).all()))
+        return trees.fit(rows, happened, weight, settings)
+
+    monkeypatch.setattr(choose, "KINDS", (Kind(chosen.RANKER, learn, ()),))
+    monkeypatch.setattr(chosen, "RANKER_SETTINGS", trees.Settings((), NUMBERS, 7, 40))
+    found = choose.without_towers(made_up, folder)
+    left = tuple(name for name in NUMBERS if not name.startswith("towers"))
+    assert learned == [(NUMBERS, False, False), (left, True, True)]
+    assert found["numbers"] == {choose.WITH: 22, choose.WITHOUT: 20}
+    reached = found["right_answers_among_the_candidates"]
+    assert reached[choose.WITH] > reached[choose.WITHOUT] > 0
+    both = found["readers"]["all"]["methods"]
+    before, after = (both[name]["ndcg"]["value"] for name in (choose.WITH, choose.WITHOUT))
+    assert found["loss"]["value"] == pytest.approx(1 - after / before)
+    assert found["loss"]["low"] <= found["loss"]["value"] <= found["loss"]["high"]
+    assert found["left_out"] == (after > 0.98 * before)
 
 
 @needs_job
