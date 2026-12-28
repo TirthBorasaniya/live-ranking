@@ -235,6 +235,22 @@ def test_the_text_names_the_smallest_gains_that_the_test_can_show() -> None:
         assert re.search(rf"\| {question} \| .* \| {smallest:.1%} \|", TEXT), question
 
 
+def test_the_texts_name_the_results_of_the_test_day() -> None:
+    report = json.loads((ROOT / "results" / "ranker-test.json").read_text())
+    text = TEXT[TEXT.index("## What Friday showed") :]
+    readme = (ROOT / "README.md").read_text()
+    assert f"from commit {report['made_with']['commit'][:7]}" in text
+    assert report["result"]["day"] == TEST_DAY.date().isoformat()
+    for number, question in enumerate(report["result"]["questions"], start=1):
+        gain, answer = question["more_ndcg"], question["answer"].capitalize()
+        said = f"{gain['value']:+.0%} ({gain['low']:+.0%} to {gain['high']:+.0%})"
+        assert re.search(rf"\| {number}\. .* \| {re.escape(said)} \| \*\*{answer}\*\* \|", text), number
+        assert f"| **{answer}** | {said} |" in readme, number
+    for name, measured in (_measured("test", "order") | _measured("test", "freshness")).items():
+        ndcg, recall = (measured[measure]["value"] for measure in ("ndcg", "recall"))
+        assert f"| {name} | {ndcg:.4f} | {recall:.1%} |" in text.lower(), name
+
+
 def test_the_text_names_what_the_ranker_and_the_towers_learn_from() -> None:
     assert f"The networks learn from {TEACHERS_PERCENT}% of the readers on both learning days" in LINES
     assert f"Takes the first {EACH} posts of each method above" in LINES

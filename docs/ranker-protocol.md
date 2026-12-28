@@ -1,7 +1,8 @@
 # Protocol for the Bluesky ranker
 
 This says how rankings for Bluesky readers are compared, and what has been decided for it. Each part was committed
-before the settings day was used for it. The last day is a sealed test. It is opened once.
+before the settings day was used for it. The last day stayed sealed until all of it was committed. It was opened once, on
+28 December 2026, and [What Friday showed](#what-friday-showed) has the results.
 
 **Questions**, in this order:
 
@@ -20,8 +21,8 @@ Five days of December 2026, midnight to midnight UTC. All of them are weekdays, 
 | Thursday 10 | All settings are chosen |
 | **Friday 11** | **Test** |
 
-The ranking code refuses to read the test day. Only the purge does: it applies the deletes of all days to all days,
-because deleted posts must not stay in storage.
+The ranking code refuses to read the test day, except in the final test. The purge reads it as well: it applies the
+deletes of all days to all days, because deleted posts must not stay in storage.
 
 ## Cases
 
@@ -300,6 +301,82 @@ often:
 The choice stays, whatever the test says. If the run stops before it writes its results, the error is fixed and it runs
 again. If a mistake is found later, the first results stay in the repository next to the corrected ones, with the
 reason.
+
+## What Friday showed
+
+The test ran once, from commit 04a414c, and nothing was changed afterwards. Friday had 120,225 cases of 41,180 readers,
+with 606,192 right answers. All numbers are in [its results](../results/ranker-test.json).
+
+| Question | Gain on Thursday | Gain on Friday | Answer |
+|---|---|---|---|
+| 1. Does the ranker beat people who liked the same posts, the best simple method? | +40% (+39% to +41%) | +38% (+37% to +39%) | **Yes** |
+| 2. Does fresh data beat hourly data? | +49% (+46% to +52%) | +51% (+48% to +54%) | **Yes** |
+| Fresh counters alone | +1.7% (+1.1% to +2.3%) | +2.3% (+1.7% to +2.9%) | Yes |
+
+The ranker gains a little less than on Thursday, the day that chose its settings. The gain from fresh data is about the
+same on both days.
+
+### All methods on Friday
+
+| Method | NDCG at 30 | Recall at 100 | NDCG over popular | NDCG, few likes | NDCG, many likes |
+|---|---|---|---|---|---|
+| Popular | 0.0189 | 6.9% |  | 0.0202 | 0.0185 |
+| Known authors | 0.0863 | 15.5% | +357% (+343% to +370%) | 0.0592 | 0.0956 |
+| People who liked the same posts | 0.0978 | 24.1% | +417% (+404% to +430%) | 0.0628 | 0.1097 |
+| Ranker | 0.1347 | 28.7% | +612% (+592% to +631%) | 0.0859 | 0.1514 |
+
+### Fresh data on Friday
+
+This part has 24,122 cases of 8,285 readers. One in 50 answers of the Flink job for Wednesday and Friday was compared
+with SQL: 3,605,917 values, and none was different. No event came too late for it.
+
+| Ranker | NDCG at 30 | Recall at 100 | NDCG over hourly |
+|---|---|---|---|
+| Hourly | 0.1341 | 28.4% |  |
+| Fresh counters | 0.1372 | 28.8% | +2.3% (+1.7% to +2.9%) |
+| Everything fresh | 0.2024 | 40.7% | +50.9% (+47.8% to +54.1%) |
+
+### Few and many likes
+
+Readers with few likes gave fewer than 5 in the last day. They have 25% of the cases in both parts.
+
+| Readers | Ranker over shared likes | Fresh data over hourly | Fresh counters alone |
+|---|---|---|---|
+| Few likes | +37% (+34% to +40%) | +25% (+19% to +31%) | +2.0% (+0.7% to +3.3%) |
+| Many likes | +38% (+37% to +39%) | +56% (+52% to +59%) | +2.4% (+1.7% to +3.0%) |
+
+### New and older posts
+
+This is the share of the liked posts that are among the first 30 places, by their age. The gain is that of the last
+order over the first one. For the ranker and the shared likes:
+
+| Age of the liked post | Right answers | People who liked the same posts | Ranker | Gain |
+|---|---|---|---|---|
+| Up to 1 hour | 176,393 | 3.0% | 8.4% | +176% (+167% to +186%) |
+| 1 to 6 hours | 226,681 | 26.4% | 31.4% | +19% (+18% to +20%) |
+| 6 to 24 hours | 203,118 | 13.1% | 16.3% | +24% (+22% to +26%) |
+
+For fresh and hourly data:
+
+| Age of the liked post | Right answers | Hourly | Fresh counters | Everything fresh | Gain |
+|---|---|---|---|---|---|
+| Up to 1 hour | 35,404 | 8.2% | 8.4% | 36.0% | +337% (+311% to +370%) |
+| 1 to 6 hours | 45,281 | 31.0% | 31.7% | 28.6% | -8% (-9% to -6%) |
+| 6 to 24 hours | 39,752 | 16.7% | 17.3% | 14.6% | -12% (-14% to -10%) |
+
+### Limits
+
+- **Nobody knows what these readers were shown.** The right answers are what they liked, wherever they saw it, so posts
+  that other feeds showed them have an advantage. Only readers can tell whether an order is better.
+- **With real readers, fresh data may bring less.** People who read a feed in the order of time see new posts first, and
+  so they like these. That favours a fresh ranker here.
+- **Finding posts is the limit.** The three methods find 422 posts per case, with 44% of the right answers. The ranker
+  cannot show the others.
+- **It is one Friday.** Weekends and other weeks may differ.
+- **Every method knows 24 hours only.** On Thursday, three days of likes brought the shared likes 18% more NDCG.
+- **Nothing ran live.** Fresh data was replayed from stored hours.
+- **One list of settings became longer after a first look at Thursday,** as said above. Friday was not used for any
+  choice.
 
 ## The sample
 

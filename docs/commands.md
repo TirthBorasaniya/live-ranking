@@ -52,7 +52,7 @@ they learn stays in the folder `ranker` next to these hours.
 | `without-towers` | Test whether the ranker needs the two towers |
 | `freshness` | Compare counters from the Flink job with hourly ones. Needs Java. |
 | `rehearse` | Do the final test on the settings day. Needs Java. |
-| `test` | The final test on 11 December 2026. It runs once and refuses to run again. |
+| `test` | The final test on 11 December 2026. It ran once and refuses to run again. |
 
 ## Results files
 

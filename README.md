@@ -14,7 +14,7 @@ readers, and it is not personal yet. [What is not deployed or built](#what-is-no
 | Collector | Stores the Bluesky stream hour by hour and removes what users delete | works, not deployed |
 | Feed | Serves the posts that people like most right now, in the reader's languages | works, not deployed |
 | Shared features | Computes each feature with SQL for past requests and with Flink for live ones | equal results, no live events yet |
-| Order for one reader | Ranks posts by what similar people like, two networks, and counters | chosen on one day, final test not opened |
+| Order for one reader | Ranks posts by known authors, by what similar people like, and by counters | tested offline |
 | Click prediction | Predicts clicks on ads and follows changes of the click rate | tested offline |
 | Bidding | Turns predictions into bids and spreads a budget over the day | tested offline |
 | Bid service | Answers a bid request in 0.30 ms at the 99th percentile | measured on one machine |
@@ -99,33 +99,52 @@ compares every value of every request. The Flink job got them up to a minute lat
 
 ## Order for one reader
 
-The feed shows everyone the same popular posts. Better orders for a single reader are compared offline, on five days of
-December 2026 and by a [protocol](docs/ranker-protocol.md) that was fixed before each step. Models learned on two days.
-The next one, 10 December, chose all settings. It has 115,673 cases: a reader at one moment, and what this reader liked
-within the hour after it.
+The feed shows everyone the same popular posts. Better orders for a single reader were compared offline, on five days of
+December 2026 and by a [protocol](docs/ranker-protocol.md) that was fixed before each step. Models learned on two days,
+and the next one chose all settings. The last one, 11 December, was [opened once](results/ranker-test.json). It has
+120,225 cases: a reader at one moment, and what this reader liked within the hour after it.
 
 | Method | NDCG at 30 | Recall at 100 | NDCG over the popular posts |
 |---|---|---|---|
 | Popular posts, as in the feed | 0.019 | 7% |  |
-| New posts by authors whom the reader liked | 0.091 | 16% | +384% (+369% to +399%) |
-| What people with the same likes liked | 0.101 | 25% | +432% (+417% to +447%) |
-| Two towers: networks for posts and readers | 0.074 | 19% | +290% (+280% to +301%) |
-| **Ranker: boosted trees over all four (chosen)** | 0.141 | 30% | +648% (+628% to +670%) |
+| New posts by authors whom the reader liked | 0.086 | 15% | +357% (+343% to +370%) |
+| What people with the same likes liked | 0.098 | 24% | +417% (+404% to +430%) |
+| **Ranker: boosted trees over all three** | 0.135 | 29% | +612% (+592% to +631%) |
 
-These numbers come from the day that chose the settings, so they are a little too good. **The final test on 11 December
-has not been opened.** NDCG is 1 if the liked posts come first. Recall is the share of them among the first 100 places,
-out of hundreds of thousands of posts.
+NDCG is 1 if the liked posts come first. Recall is the share of them among the first 100 places, out of hundreds of
+thousands of posts. Ranges are 95% intervals.
 
-- **A simple method beats the neural one.** Following people with the same likes is one SQL query. The two towers
-  learned from two days of likes and have 27% (25% to 28%) less NDCG.
-- **The ranker is worth it.** It takes the first 200 posts of each method and orders them by 22 numbers, such as
-  counters, age and the scores of the methods. This has [41% (39% to 42%) more NDCG](results/ranker-models.json) than
-  the best single method. A neural network was not better than the trees.
-- **Fresh data helps, mostly by showing new posts.** With counters from the Flink job that are a minute old instead of
-  hourly ones, the same ranker has [1.5% (0.8% to 2.1%) more NDCG](results/ranker-freshness.json). If the methods also
-  look up likes and posts up to that minute, it is 48% (45% to 52%). No live service does this yet.
-- **One day of likes is short.** With three days to look back on, following people with the same likes has [18% more
+Two questions were fixed before that day was opened. Readers with few likes gave fewer than 5 in the last day.
+
+| Question | Answer | More NDCG | Readers with few likes | Readers with many likes |
+|---|---|---|---|---|
+| Does the ranker beat the best simple method? | **Yes** | +38% (+37% to +39%) | +37% (+34% to +40%) | +38% (+37% to +39%) |
+| Does fresh data beat hourly data? | **Yes** | +51% (+48% to +54%) | +25% (+19% to +31%) | +56% (+52% to +59%) |
+| Do fresh counters alone? | Yes, a little | +2.3% (+1.7% to +2.9%) | +2.0% (+0.7% to +3.3%) | +2.4% (+1.7% to +3.0%) |
+
+- **The ranker** takes the first 200 posts of each method and orders them by 20 numbers, such as counters, age and the
+  places on the three lists. The best simple method is following people with the same likes.
+- **Fresh data** means posts, likes and counters up to a minute before the moment. Those of an hourly job are 10 to 70
+  minutes behind. The gain comes from new posts: of the liked posts that were at most an hour old, 36% are among the
+  first 30 places, instead of 8%. Older ones make room for them. Of those up to six hours old, it is 29% instead of 31%,
+  and of those up to a day old, 15% instead of 17%.
+- **The neural networks were not worth it.** On the day that chose the settings, two networks that match posts with
+  readers had [27% (25% to 28%) less NDCG](results/ranker-models.json) than following people with the same likes. The
+  ranker loses only [0.4%](results/ranker-without-towers.json) without them, so they are left out. A neural network in
+  the place of the trees was not better either.
+- **One day of likes is short.** With three days to look back on, following people with the same likes had [18% more
   NDCG](results/ranker-shared-likes.json), and 81% more for readers with few likes.
+
+These results have limits:
+
+- **Nobody knows which posts these readers were shown.** The measure is what they liked, wherever they saw it, so it
+  favours posts that other feeds had shown them. Only readers can tell whether an order is better.
+- **With real readers, fresh data may bring less.** Many people read their feed in the order of time. They see new posts
+  first and so they like these, which favours a fresh ranker here. No live service computes fresh data yet.
+- **More than half of the liked posts are not found.** The three methods together find 44% of them, and the ranker
+  cannot show the others.
+- **It is one Friday.** Weekends and other weeks may differ. One list of settings was also made longer after a first
+  look at the day that chose them. The [protocol](docs/ranker-protocol.md) says why.
 
 ## Click prediction
 
@@ -260,8 +279,6 @@ step of a write and of a purge. The answers of the feed are checked against Blue
   highest since
   2019](https://blog.google/products/admanager/rolling-out-first-price-auctions-google-ad-manager-partners/). Bids for
   such auctions need other rules.
-- Nobody knows which posts Bluesky readers were shown. The order for one reader is measured by what they liked, wherever
-  they saw it, so it favours posts that other feeds had shown them. Only readers can tell whether it is better.
 - The archive keeps only the newest version of an edited post. If the edit came before the download, the post is missing
   from `posts` and only its edit is stored.
 - Records deleted before an hour was collected are missing from it. The Jetstream hosts drop them after some hours.

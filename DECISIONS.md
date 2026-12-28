@@ -390,4 +390,5 @@
 - **Alternatives.** With the towers, the methods find 48% of the right answers instead of 45%. Hardly any of these posts
   get to the first places, so readers would not notice.
 - **Consequences.** No network has to learn, and no text model has to run. A post without a like can only be found for
-  readers who know its author.
+  readers who know its author. On the [test day](docs/ranker-protocol.md#what-friday-showed), this ranker had 38% more
+  NDCG than the shared likes.

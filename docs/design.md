@@ -165,8 +165,8 @@ column of text for each fact. A number becomes a fact by being put into steps.
 | `calibration` | Compares predictions with what happened, and raises or lowers the next ones by the same factor |
 | `measures` | Loss, ranking, slope, and intervals from drawing people again |
 
-The simplest model that is not clearly beaten is used. Nothing here knows about ads: `ad_bidding` says which facts a
-click model gets and which days it may learn from. Models for the Bluesky feed will do the same with likes.
+The simplest model that is not clearly beaten is used. Nothing here knows about ads or posts: `ad_bidding` says which
+facts a click model gets and which days it may learn from, and `ranking` does the same for posts and likes.
 
 ## Order for one reader
 
@@ -191,8 +191,8 @@ this yet.
 - **A test proves this.** It replaces everything after a case by other events and requires the same posts, in the same
   order, with the same counters.
 - **Numbers take the place of account ids and keys.** Two days of likes then fit into memory.
-- **A model never learns from scores that know the answers.** The ranker reads scores of the two towers. These would look
-  better than they are for likes that the towers learned from, so the ranker learns on the day after.
+- **A model never learns from scores that know the answers.** Scores of the two towers look better than they are for
+  likes that the towers learned from. A ranker that reads them therefore learns on the day after.
 - **The towers look at every post.** One hour offers more than a million posts and has thousands of readers. A sample of
   the scores says how high a score has to be, and only the posts above it are sorted. The result is the same as after
   sorting all of them.
