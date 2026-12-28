@@ -48,37 +48,32 @@ AGES: Final = (("up to 1 hour", 0, 1), ("1 to 6 hours", 1, 6), ("6 to 24 hours",
 LATE_US: Final = 60_000_000
 FRESH: Final = f"time_us - {LATE_US}"
 
-# Counters of posts and authors are asked for every candidate, those of readers only where they are not zero.
-_OF_POSTS: Final = Definitions(tuple(each for each in COUNTERS.features if "reader" not in each.per))
-_OF_READERS: Final = Definitions(tuple(each for each in COUNTERS.features if "reader" in each.per))
-_ASK_FOR_POSTS: Final = f"""
-CREATE OR REPLACE TABLE _asked_posts AS
-SELECT row_number() OVER (ORDER BY case_id, post) AS id, case_id, post, author, {FRESH} AS time_us
-FROM (SELECT case_id, post, author FROM hourly UNION SELECT case_id, post, author FROM fresh)
-JOIN cases c ON c.id = case_id
-"""
-# The author 0 stands for no author, so that a reader without a like is asked for as well.
-_ASK_FOR_READERS: Final = f"""
-CREATE OR REPLACE TABLE _asked_readers AS
-SELECT row_number() OVER (ORDER BY case_id, author) AS id, * FROM (
-    SELECT DISTINCT c.id AS case_id, l.author, c.reader, c.{FRESH} AS time_us
-    FROM cases c JOIN likes l USING (reader)
-    WHERE l.since_us < c.time_us AND l.since_us >= c.time_us - {LOOK_BACK_US + 2 * HOUR_US}
-    UNION ALL SELECT id, 0, reader, {FRESH} FROM cases
-)
-"""
+# The job runs once each for the counters of posts, of authors and of readers. Together they would need more
+# memory. A reader and an author without a like between them have 0, so only the other pairs are asked for.
+# The author 0 stands for none, so that every reader is asked for.
+_PAIRS: Final = "SELECT case_id, post, author FROM hourly UNION SELECT case_id, post, author FROM fresh"
+_ASKED: Final[Mapping[str, str]] = {
+    "post": f"SELECT DISTINCT case_id, post FROM ({_PAIRS})",
+    "author": f"SELECT DISTINCT case_id, author FROM ({_PAIRS})",
+    "reader": f"""SELECT DISTINCT c.id AS case_id, l.author, c.reader FROM cases c JOIN likes l USING (reader)
+        WHERE l.since_us < c.time_us AND l.since_us >= c.time_us - {LOOK_BACK_US + 2 * HOUR_US}
+        UNION ALL SELECT id, 0, reader FROM cases""",
+}
+_COUNTERS: Final = {
+    kind: Definitions(tuple(each for each in COUNTERS.features if each.per[0] == kind)) for kind in _ASKED
+}
 _CASES_AT_ONCE: Final = 2000
-_NAMES_OF_POSTS: Final = ", ".join(each.name for each in _OF_POSTS.features)
-_OF_PAIRS: Final = tuple(each.name for each in _OF_READERS.features if "author" in each.per)
-_OF_ALL: Final = tuple(each.name for each in _OF_READERS.features if "author" not in each.per)
+_OF_PAIRS: Final = tuple(each.name for each in _COUNTERS["reader"].features if "author" in each.per)
+_OF_ALL: Final = tuple(each.name for each in _COUNTERS["reader"].features if "author" not in each.per)
 _FRESH_COUNTERS: Final = f"""
 CREATE OR REPLACE TABLE fresh_counters AS
-SELECT p.case_id, p.post, {_NAMES_OF_POSTS}, {", ".join(f"r.{name}" for name in _OF_ALL)},
+SELECT p.case_id, p.post, {", ".join(f"p.{each.name}" for each in _COUNTERS["post"].features)},
+    {", ".join(f"a.{each.name}" for each in _COUNTERS["author"].features)},
+    {", ".join(f"r.{name}" for name in _OF_ALL)},
     {", ".join(f"coalesce(b.{name}, 0) AS {name}" for name in _OF_PAIRS)}
-FROM _asked_posts p JOIN _of_posts USING (id)
-JOIN (SELECT * FROM _asked_readers JOIN _of_readers USING (id) WHERE author = 0) r ON r.case_id = p.case_id
-LEFT JOIN (SELECT * FROM _asked_readers JOIN _of_readers USING (id)) b
-    ON b.case_id = p.case_id AND b.author = p.author
+FROM ({_PAIRS}) k JOIN _fresh_post p USING (case_id, post) JOIN _fresh_author a USING (case_id, author)
+JOIN (FROM _fresh_reader WHERE author = 0) r ON r.case_id = k.case_id
+LEFT JOIN _fresh_reader b ON b.case_id = k.case_id AND b.author = k.author
 """
 
 
@@ -102,10 +97,7 @@ def collect(
             candidates.find(con)
             _keep(con, "fresh", "_candidates", first=first)
             first = False
-    run(con, _ASK_FOR_POSTS)
-    run(con, _ASK_FOR_READERS)
-    late = _stream(con, _OF_POSTS, "_asked_posts", "_of_posts")
-    late += _stream(con, _OF_READERS, "_asked_readers", "_of_readers")
+    late = sum(_stream(con, kind) for kind in _ASKED)
     run(con, _FRESH_COUNTERS)
     return late
 
@@ -114,16 +106,33 @@ def _keep(con: duckdb.DuckDBPyConnection, name: str, source: str, *, first: bool
     run(con, f"{f'CREATE OR REPLACE TABLE {name} AS' if first else f'INSERT INTO {name}'} FROM {source}")
 
 
-def _stream(con: duckdb.DuckDBPyConnection, definitions: Definitions, asked: str, into: str) -> int:
-    """Send the events that may count for the requests through the job. Its files are removed afterwards."""
-    (first, last), *_ = con.execute(f"SELECT min(time_us), max(time_us) FROM {asked}").fetchall()
+def _stream(con: duckdb.DuckDBPyConnection, kind: str) -> int:
+    """Create a table with the counters of one kind that the job gives one minute before each case.
+
+    It gets all events that may count. Its files are removed afterwards. Returns how many lines came too late.
+    """
+    key = "post" if kind == "post" else "author"
+    run(
+        con,
+        f"""CREATE OR REPLACE TABLE _requested AS
+        SELECT row_number() OVER (ORDER BY k.case_id, k.{key}) AS id, k.*, c.{FRESH} AS time_us
+        FROM ({_ASKED[kind]}) k JOIN cases c ON c.id = k.case_id""",
+    )
+    ((first, last),) = con.execute("SELECT min(time_us), max(time_us) FROM _requested").fetchall()
     window = f"time_us >= {first - LOOK_BACK_US - 2 * HOUR_US} AND time_us <= {last}"
     run(con, f"CREATE OR REPLACE TEMP VIEW _replayed AS FROM events WHERE {window}")
     with tempfile.TemporaryDirectory() as folder:
-        job = stream.Job(Path(folder), memory="4g", packed=True)
-        return stream.compute(
-            con, definitions, job, events="_replayed", requests=asked, into=into, shuffle_ms=LATE_US // 1000
+        late = stream.compute(
+            con,
+            _COUNTERS[kind],
+            stream.Job(Path(folder), memory="4g", packed=True),
+            events="_replayed",
+            requests="_requested",
+            into="_answered",
+            shuffle_ms=LATE_US // 1000,
         )
+    run(con, f"CREATE OR REPLACE TABLE _fresh_{kind} AS FROM _requested JOIN _answered USING (id)")
+    return late
 
 
 def told(con: duckdb.DuckDBPyConnection, side: str, cases: str = "true") -> pa.Table:
