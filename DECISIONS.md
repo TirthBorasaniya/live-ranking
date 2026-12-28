@@ -292,3 +292,37 @@
 - **Alternatives.** A small sample of the data would make the start easier, but its owners did not release it for that.
   The Apache license adds a clause on patents that a project of this size does not need.
 - **Consequences.** Whoever wants to repeat a result gets the data from its source and accepts its terms.
+
+## 30. Every case knows 24 hours, no more
+
+- **Context.** The sample for the ranker has five days, and one day of history before the first cases. Later days have
+  more behind them.
+- **Decision.** Posts, likes and counters reach back 24 hours for every case, on every day. The counter over seven days
+  is not used, and one over 24 hours was added next to it.
+- **Alternatives.** Using all that is stored would give the test day four days of history, and the first day of learning
+  one. A model would then meet larger counts than it learned from. More days would not fit into the space for the
+  sample.
+- **Consequences.** One day of history is enough, which a test shows by leaving out everything before it. Readers whose
+  last like is older look new. A service that keeps 90 days would know more about them.
+
+## 31. Follow the people who liked the same posts
+
+- **Context.** A learned ranker has to beat something better than a list of popular posts. The
+  [For You feed](https://atproto.com/blog/serving-the-for-you-feed) on Bluesky follows shared likes, and tens of
+  thousands of people use it every day.
+- **Decision.** The reader's last likes lead to other people, and these to what they liked. A post that few people liked
+  counts more, and so does a person who likes little. This is one query in SQL.
+- **Alternatives.** Learned vectors for posts and readers need training, and a new post has none. Without the weights,
+  the busiest accounts would decide what everyone sees.
+- **Consequences.** Readers without a like in the last day get popular posts. The query looks at 300 likers of a crowded
+  post and at those who came after the last stored hour. Reading all of them would take many times as long.
+
+## 32. Compare whole lists, not samples
+
+- **Context.** A case has hundreds of thousands of posts to choose from. Published comparisons often rank the right
+  answer among a hundred random ones, which is cheap.
+- **Decision.** Every method orders all posts that a case offers, and the places of the right answers in this order
+  count.
+- **Alternatives.** Measures on samples do not always
+  [keep the order of the methods](https://doi.org/10.1145/3394486.3403226).
+- **Consequences.** The numbers are lower than those of papers that use samples, and cannot be compared with them.

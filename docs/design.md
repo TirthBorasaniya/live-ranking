@@ -168,6 +168,24 @@ column of text for each fact. A number becomes a fact by being put into steps.
 The simplest model that is not clearly beaten is used. Nothing here knows about ads: `ad_bidding` says which facts a
 click model gets and which days it may learn from. Models for the Bluesky feed will do the same with likes.
 
+## Order for one reader
+
+`ranking` compares ways to order posts for a single reader, by a [protocol](ranker-protocol.md). The feed does not use
+it yet.
+
+| Part | Does |
+|---|---|
+| `events` | Loads stored hours into posts, likes and reposts, and into the events that both feature engines read |
+| `cases` | Describes a reader at a moment, and finds what this reader liked next |
+| `methods` | Orders the posts that a case offers, by popularity or by the likes of people with the same likes |
+| `compare` | Measures these orders by recall and NDCG |
+
+- **Every row stands for a period,** from the moment that something was seen until it was deleted or undone. A case
+  takes the rows that stand at its moment. Later events only end or add periods, so they change nothing about it.
+- **A test proves this.** It replaces everything after a case by other events and requires the same posts, in the same
+  order, with the same counters.
+- **Numbers take the place of account ids and keys.** Two days of likes then fit into memory.
+
 ## Bids
 
 `ad_bidding` turns the chance of a click into a bid and spends a budget for each day.
