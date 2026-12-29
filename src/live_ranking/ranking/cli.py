@@ -10,7 +10,9 @@ from typing import Any, Final
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable
 from live_ranking.features import parity, stream
-from live_ranking.live import check, teaching
+from live_ranking.live import check, end_to_end, running, second_reading, teaching
+from live_ranking.live.state import HOURS
+from live_ranking.live.teaching import NoModel
 from live_ranking.ranking import choose, final, text
 from live_ranking.ranking.descriptions import describe
 from live_ranking.ranking.protocol import HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY, Sealed
@@ -36,6 +38,7 @@ EXPECTED: Final = (
     text.ModelProblem,
     stream.JobFailed,
     parity.Unproven,
+    NoModel,
     FileNotFoundError,
 )
 
@@ -94,19 +97,34 @@ def _parser() -> argparse.ArgumentParser:
         ("rehearse", _of_store(final.rehearse), "do the final test on the settings day (needs Java)"),
         ("test", _test, "open the test day, once (needs Java and --write)"),
         ("live", _of_store(check.compare), "compare the live ranking with the SQL, on the settings day"),
+        ("live-stream", _of_nothing(second_reading.compare), "compare the live state with a second reading"),
         ("live-speed", _of_store(check.measure), "measure memory, speed and restart of the live ranking"),
-        (
-            "teach",
-            _of_folder(teaching.teach),
-            "let a model learn for the live ranking, and keep it if it is good",
-        ),
+        ("teach", _of_folder(teaching.teach), "let a model learn for the live ranking, and compare it"),
+        ("live-feed", _of_folder(end_to_end.measure), "measure the personal feed, from request to answer"),
     ):
         commands.add_parser(name, help=about, description=about).set_defaults(run=run)
+    about = "follow Bluesky's live stream, and rank for the feed function on this computer"
+    command = commands.add_parser("serve", help=about, description=about)
+    command.add_argument("--port", type=int, default=8001)
+    command.add_argument(
+        "--look-back", type=float, default=HOURS, metavar="HOURS",
+        help="where to begin without a copy of the state (an hour of the stream has about 450 MB)",
+    )  # fmt: skip
+    command.set_defaults(run=_serve)
     return parser
+
+
+def _serve(_: Store, options: argparse.Namespace) -> dict[str, Any]:
+    running.serve(options.data_dir / FOLDER, options.port, options.look_back)
+    return {"stopped": True}
 
 
 def _of_store(run: Callable[[Store], dict[str, Any]]) -> Command:
     return lambda store, _: run(store)
+
+
+def _of_nothing(run: Callable[[], dict[str, Any]]) -> Command:
+    return lambda *_: run()
 
 
 def _of_folder(run: Callable[[Store, Path], dict[str, Any]]) -> Command:
