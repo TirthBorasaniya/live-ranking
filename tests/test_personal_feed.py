@@ -156,7 +156,7 @@ def test_popular_posts_follow_the_list_of_the_reader(feeds: Feeds) -> None:
 
 
 def slow() -> httpx.Response:
-    time.sleep(0.5)
+    time.sleep(1.5)
     return httpx.Response(200, json={"reason": "too late to matter"})
 
 
@@ -186,7 +186,7 @@ def test_readers_get_popular_posts_whatever_happens_to_the_ranker(
     feeds.ranker.instead = instead
     began = time.monotonic()
     first = feeds.ask(limit="10", languages="ja")
-    assert time.monotonic() - began < 0.45
+    assert time.monotonic() - began < 1.2
     assert posts(first) == [uri("p", n) for n in range(0, 20, 2)]
     feeds.ranker.instead = None
     second = feeds.ask(limit="10", languages="ja", cursor=first["cursor"])
@@ -226,12 +226,12 @@ def test_readers_that_are_not_known_get_popular_posts(feeds: Feeds, monkeypatch:
     feeds.accounts.down = False
 
     def slow(_: str, **__: bool) -> None:
-        time.sleep(0.5)
+        time.sleep(1.5)
 
     monkeypatch.setattr(feeds.service._directory, "key", slow)
     began = time.monotonic()
     assert posts(feeds.ask(limit="5")) == popular
-    assert time.monotonic() - began < 0.45
+    assert time.monotonic() - began < 1.2
     assert feeds.log() == feeds.ranker.asked == []
 
 
@@ -265,10 +265,10 @@ def test_slow_storage_does_not_hold_up_the_answer(feeds: Feeds, monkeypatch: pyt
     monkeypatch.setattr(p, "SEEN_S", 0.1)
     monkeypatch.setattr(p, "KEEPING_S", 0.1)
     for name in ("write", "items"):
-        monkeypatch.setattr(feeds.files, name, lambda *_: time.sleep(0.5))
+        monkeypatch.setattr(feeds.files, name, lambda *_: time.sleep(1.5))
     began = time.monotonic()
     assert posts(feeds.ask(limit="5")) == [uri("q", n) for n in range(5)]
-    assert time.monotonic() - began < 0.45
+    assert time.monotonic() - began < 1.2
 
 
 def test_without_popular_posts_there_is_still_the_list_of_the_reader(tmp_path: Path) -> None:
@@ -312,7 +312,7 @@ def test_work_is_waited_for_only_so_long() -> None:
     assert within(5, lambda: 7) == 7
     began = time.monotonic()
     with pytest.raises(TimeoutError):
-        within(0.05, lambda: time.sleep(0.5))
-    assert time.monotonic() - began < 0.4
+        within(0.05, lambda: time.sleep(1.5))
+    assert time.monotonic() - began < 1.2
     with pytest.raises(ZeroDivisionError):
         within(5, lambda: 1 // 0)

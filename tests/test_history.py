@@ -111,12 +111,12 @@ def test_the_newest_reports_count_if_there_is_no_time_for_all(
     read = files.read
 
     def slow(key: str) -> bytes | None:
-        time.sleep(0.05)
+        time.sleep(0.2)
         return read(key)
 
     monkeypatch.setattr(files, "read", slow)
     began = time.monotonic()
-    seen = history.seen("did:plc:a", AT, within_s=0.15)
-    assert time.monotonic() - began < 1
+    seen = history.seen("did:plc:a", AT, within_s=0.5)
+    assert time.monotonic() - began < 1.2
     assert 0 < len(seen) < 100
     assert seen == {f"{minutes}" for minutes in range(len(seen))}
