@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from live_ranking.feed.history import History, Reaction, Shown, visit
-from live_ranking.feed.lists import Entry, RankedList
+from live_ranking.feed.history import History, Reaction, Shown
+from live_ranking.feed.lists import Entry
+from live_ranking.feed.visits import OWN, POPULAR, Visit, named
 from live_ranking.objects import Folder
 
 KEY = b"k" * 32
@@ -38,16 +39,20 @@ def test_a_page_is_one_file_in_the_folder_of_its_reader(files: Folder) -> None:
     }
 
 
-def own_list(at: datetime = AT) -> RankedList:
-    entries = tuple(Entry(f"at://did:x/app.bsky.feed.post/{n}", 9.5 - n, ()) for n in range(3))
-    return RankedList(visit(at, "f" * 32), at, "personal-1-abc", entries)
+def some_visit() -> Visit:
+    own = tuple(Entry(f"at://did:x/app.bsky.feed.post/{n}", 9.5 - n, ()) for n in range(3))
+    numbers = {"names": ["age", "shared_place"], "values": [[0.5, 1.0], [2.25, None], [3.0, 2.0]]}
+    popular, turns = ("at://did:y/app.bsky.feed.post/1",), ((OWN, 0), (POPULAR, 0))
+    return Visit(
+        named(AT, "f" * 32), AT, "personal-1-abc", own, numbers, "20261103T10-00000000", popular, turns
+    )
 
 
 def test_nothing_stored_names_the_account(files: Folder) -> None:
     history = History(files, KEY)
     history.shown("did:plc:reader", AT, "f" * 32, PAGE)
     history.reacted("did:plc:reader", AT, [Reaction("seen", "at://a", "f" * 32)])
-    history.keep("did:plc:reader", AT, "f" * 32, own_list())
+    history.keep("did:plc:reader", AT, "f" * 32, some_visit())
     stored = [(item.key.encode(), files.read(item.key) or b"") for item in files.items("readers/")]
     assert len(stored) == 3
     assert all(b"did:plc:reader" not in part for pair in stored for part in pair)
@@ -67,19 +72,19 @@ def test_forgetting_removes_everything_about_a_reader_and_nothing_else(files: Fo
         for day in (1, 2):
             history.shown(reader, AT.replace(day=day), "f" * 32, PAGE)
         history.reacted(reader, AT, [Reaction("less", "at://a", "f" * 32)])
-        history.keep(reader, AT, "f" * 32, own_list())
+        history.keep(reader, AT, "f" * 32, some_visit())
     assert history.forget(["did:plc:a", "did:plc:never-seen"]) == 1
     left = {item.key.split("/")[1] for item in files.items("readers/")}
     assert left == {history.code("did:plc:b")}
     assert history.forget(["did:plc:a"]) == 0
 
 
-def test_the_list_of_a_visit_is_found_by_its_reader_only(files: Folder) -> None:
-    history, kept = History(files, KEY), own_list()
-    history.keep("did:plc:a", AT.astimezone(timezone(timedelta(hours=5))), "f" * 32, kept)
-    assert history.kept("did:plc:a", kept.version) == kept
-    assert history.kept("did:plc:b", kept.version) is None
-    assert history.kept("did:plc:a", visit(AT, "e" * 32)) is None
+def test_a_visit_is_found_by_its_reader_only(files: Folder) -> None:
+    history, visit = History(files, KEY), some_visit()
+    history.keep("did:plc:a", AT.astimezone(timezone(timedelta(hours=5))), "f" * 32, visit)
+    assert history.kept("did:plc:a", visit.name) == visit
+    assert history.kept("did:plc:b", visit.name) is None
+    assert history.kept("did:plc:a", named(AT, "e" * 32)) is None
     with pytest.raises(ValueError, match="not a visit"):
         history.kept("did:plc:a", "../../feed/popular/current")
 

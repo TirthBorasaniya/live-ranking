@@ -1,10 +1,11 @@
 """The ranker's answers to the feed function, also while the state changes."""
 
 import json
+import math
 import random
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from threading import Thread
@@ -14,7 +15,7 @@ import httpx
 import numpy as np
 import pytest
 
-from live_ranking.events import Event, from_us, to_us
+from live_ranking.events import POST, Event, from_us, to_us
 from live_ranking.feed import check as c
 from live_ranking.feed.personal import RANK
 from live_ranking.live import following
@@ -29,8 +30,8 @@ from live_ranking.storage.store import HOUR, Store
 from tests.helpers import number, tid
 from tests.made_up_days import FIRST_DAY, HOUR_US, PEOPLE, made_up_days, with_reposts
 from tests.memory import MemoryStore
-from tests.test_cases import CASE_DAY, DAY
-from tests.test_live_ranker import SomeOrder
+from tests.test_cases import CASE_DAY, DAY, load
+from tests.test_live_ranker import NUMBERS, SomeOrder
 
 END = to_us(CASE_DAY + DAY)
 MIDDAY = to_us(CASE_DAY) + 12 * HOUR_US
@@ -82,8 +83,10 @@ def service(midday: State, bluesky: Moderation) -> RankingService:
     return RankingService(ranker, "personal-1-0123abcd", bluesky.check(), now=lambda: now)
 
 
-def ask(service: RankingService, reader: str, *seen: str, count: int = 100) -> tuple[int, dict[str, Any]]:
-    body = json.dumps({"reader": reader, "seen": seen, "count": count}).encode()
+def ask(
+    service: RankingService, reader: str, *seen: str, count: int = 100, popular: Sequence[str] = ()
+) -> tuple[int, dict[str, Any]]:
+    body = json.dumps({"reader": reader, "seen": seen, "count": count, "popular": popular}).encode()
     answer = service.handle(Request("POST", RANK, body=body))
     return answer.status, json.loads(answer.body)
 
@@ -119,6 +122,49 @@ def test_the_answer_is_the_list_of_the_ranker(service: RankingService, midday: S
         assert answer["as_of"] == from_us(MIDDAY).isoformat()
         assert answer["algorithm"] == "personal-1-0123abcd"
     assert several > 5
+
+
+def test_the_answer_says_what_the_model_knew(service: RankingService, midday: State, reader: str) -> None:
+    answer = ask(service, reader)[1]
+    names, values = answer["numbers"]["names"], answer["numbers"]["values"]
+    assert set(names) == set(NUMBERS)
+    known = LiveRanker(midday, SomeOrder()).rank(number(reader), MIDDAY, MIDDAY)
+    uris = [f"at://{name.replace('/', '/app.bsky.feed.post/')}" for name in midday.posts.names(known.posts)]
+    assert len(values) == len(answer["posts"]) > 3
+    for (uri, _), row in zip(answer["posts"], values, strict=True):
+        knew = known.known.slice(uris.index(uri), 1).to_pylist()[0]
+        for name, value in zip(names, row, strict=True):
+            assert (value is None) == math.isnan(knew[name])
+            assert value is None or value == pytest.approx(knew[name], rel=1e-6)
+    found_by = [names.index(f"{method}_place") for method in ("popular", "shared", "authors")]
+    assert all(any(row[place] is not None for place in found_by) for row in values), "something brought each"
+
+
+def test_popular_posts_have_to_fit_the_reader_too(
+    service: RankingService, midday: State, reader: str
+) -> None:
+    """Not those that are liked already, their own, gone, seen, or unknown."""
+    con, now = load(EVENTS), MIDDAY
+    recent = f"since_us >= {now} - 86400000000 AND since_us < {now} AND NOT reply AND NOT unsafe"
+    offered = con.execute(f"SELECT post, author, until_us < {now} FROM posts WHERE {recent}").fetchall()
+    liked = con.execute(
+        f"""SELECT post FROM likes WHERE reader = {number(reader)} AND since_us < {now} AND until_us >= {now}
+        AND since_us >= {now} - 86400000000"""
+    ).fetchall()
+    names = {
+        number(f"{e.did}/{e.rkey}"): f"at://{e.did}/{e.collection}/{e.rkey}"
+        for e in EVENTS
+        if e.collection == POST
+    }
+    every, fitting = [], []
+    for post, author, gone in offered:
+        every.append(names[post])
+        if not gone and author != number(reader) and (post,) not in liked:
+            fitting.append(names[post])
+    assert 3 < len(fitting) < len(every)
+    unknown = "at://did:other/app.bsky.feed.post/3"
+    assert ask(service, reader, popular=[*every, unknown])[1]["popular"] == fitting
+    assert ask(service, reader, fitting[1], popular=every)[1]["popular"] == [fitting[0], *fitting[2:]]
 
 
 @pytest.fixture
@@ -178,7 +224,8 @@ def test_an_account_without_likes_gets_a_reason(service: RankingService, bluesky
 @pytest.mark.parametrize(
     "body",
     [b"", b"[]", b"{}", b'{"reader": 1, "seen": [], "count": 1}', b'{"reader": "a", "seen": 5, "count": 1}',
-     b'{"reader": "a", "seen": [1], "count": 1}', b'{"reader": "a", "seen": [], "count": "many"}'],
+     b'{"reader": "a", "seen": [1], "count": 1}', b'{"reader": "a", "seen": [], "count": "many"}',
+     b'{"reader": "a", "seen": [], "count": 1, "popular": 3}'],
 )  # fmt: skip
 def test_questions_that_make_no_sense_are_refused(service: RankingService, body: bytes) -> None:
     assert service.handle(Request("POST", RANK, body=body)).status == 400

@@ -6,16 +6,19 @@ It says nothing but a reason if there is no list for the reader, or if it could 
 import logging
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from itertools import islice
 from typing import Any, Final
 
 import numpy as np
 import orjson
+import pyarrow as pa
 
 from live_ranking.events import POST, from_us
 from live_ranking.feed.check import BATCH, CheckFailed, PostCheck
 from live_ranking.feed.lists import Entry, few_per_author
 from live_ranking.feed.personal import LENGTH, RANK
+from live_ranking.live.arrays import U64
 from live_ranking.live.following import OLDEST_US, SECOND_US
 from live_ranking.live.memory import largest_memory
 from live_ranking.live.ranker import LiveRanker
@@ -60,36 +63,47 @@ class RankingService:
         try:
             asked = orjson.loads(body)
             reader, count = number(asked["reader"]), min(max(int(asked["count"]), 1), LENGTH)
-            seen = [number(uri.removeprefix(_PREFIX).replace(f"/{POST}/", "/")) for uri in asked["seen"]]
+            seen, popular = _posts(asked["seen"]), asked.get("popular") or []
+            popular_posts = _posts(popular)
         except (ValueError, KeyError, TypeError, AttributeError):
             return Response(400)
         began = time.perf_counter()
         try:
-            now_us, found = self._found(reader, np.array(seen, np.uint64), count)
+            found = self._found(reader, seen, popular_posts, count)
         except NotNow as error:
             log.info("no list", extra={"reason": str(error)})
             return _json(error.status, {"reason": str(error)})
         ranked_s = time.perf_counter() - began
         try:
-            passed = self._check.passed(entry.uri for entry in found)
+            passed = self._check.passed(entry.uri for entry in found.entries)
         except CheckFailed as error:
             log.error("posts not checked", extra={"reason": str(error)})
             return _json(503, {"reason": "not checked"})
-        posts = [[entry.uri, round(entry.score, 3)] for entry in found if entry.uri in passed][:count]
+        some = [place for place, entry in enumerate(found.entries) if entry.uri in passed][:count]
         log.info(
             "list made",
             extra={
-                "posts": len(posts),
-                "seconds_behind": self._behind_us(now_us) / SECOND_US,
+                "posts": len(some),
+                "seconds_behind": self._behind_us(found.now_us) / SECOND_US,
                 "ranked_ms": round(1000 * ranked_s),
                 "checked_ms": round(1000 * (time.perf_counter() - began - ranked_s)),
             },
         )
-        answer = {"as_of": from_us(now_us).isoformat(), "algorithm": self._algorithm, "posts": posts}
-        return _json(200, answer)
+        known = found.known.take(pa.array(some, pa.int64()))
+        values = np.column_stack([column.to_numpy() for column in known.columns])
+        return _json(
+            200,
+            {
+                "as_of": from_us(found.now_us).isoformat(),
+                "algorithm": self._algorithm,
+                "posts": [(found.entries[place].uri, round(found.entries[place].score, 3)) for place in some],
+                "numbers": {"names": known.column_names, "values": values},
+                "popular": [uri for uri, fits in zip(popular, found.popular, strict=True) if fits],
+            },
+        )
 
-    def _found(self, reader: int, seen: Any, count: int) -> tuple[int, Sequence[Entry]]:
-        """Return what is asked about at Bluesky, and up to when the ranker knew what happened."""
+    def _found(self, reader: int, seen: U64, popular: U64, count: int) -> "_Found":
+        """Return what is asked about at Bluesky, and which of the popular posts fit the reader, too."""
         with self._state.lock:
             now_us = self._state.known_us
             if self._behind_us(now_us) > OLDEST_US:
@@ -97,14 +111,18 @@ class RankingService:
             if not self._ranker.knows(reader, now_us):
                 raise NotNow("no likes", 200)
             answer = self._ranker.rank(reader, now_us, now_us)
-            new = ~np.isin(answer.posts, seen)
+            new = np.flatnonzero(~np.isin(answer.posts, seen))
             names = self._state.posts.names(answer.posts[new])
+            fits = self._ranker.fits(reader, popular, now_us) & ~np.isin(popular, seen)
         scores = answer.scores[new].tolist()
-        entries = (
-            Entry(f"{_PREFIX}{name.replace('/', f'/{POST}/')}", score, ())
-            for name, score in zip(names, scores, strict=True)
-        )
-        return now_us, list(islice(few_per_author(entries), max(count, BATCH)))
+        every = {
+            f"{_PREFIX}{name.replace('/', f'/{POST}/')}": (row, score)
+            for name, row, score in zip(names, new.tolist(), scores, strict=True)
+        }
+        few = few_per_author(Entry(uri, score, ()) for uri, (_, score) in every.items())
+        entries = list(islice(few, max(count, BATCH)))
+        rows = pa.array([every[entry.uri][0] for entry in entries], pa.int64())
+        return _Found(now_us, entries, answer.known.take(rows), fits.tolist())
 
     def _behind_us(self, known_us: int) -> int:
         return round(self._now() * SECOND_US) - known_us
@@ -125,5 +143,22 @@ class RankingService:
         return _json(200, about)
 
 
+@dataclass(frozen=True, slots=True)
+class _Found:
+    """The first posts for a reader at a moment, and what the model knew about each."""
+
+    now_us: int
+    entries: Sequence[Entry]
+    known: pa.Table
+    popular: Sequence[bool]
+
+
+def _posts(uris: Sequence[str]) -> U64:
+    """Return the numbers of posts that are named by their addresses."""
+    names = (uri.removeprefix(_PREFIX).replace(f"/{POST}/", "/") for uri in uris)
+    return np.array([number(name) for name in names], np.uint64)
+
+
 def _json(status: int, data: Any) -> Response:
-    return Response(status, orjson.dumps(data), {"content-type": "application/json"})
+    body = orjson.dumps(data, option=orjson.OPT_SERIALIZE_NUMPY)
+    return Response(status, body, {"content-type": "application/json"})

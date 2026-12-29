@@ -5,17 +5,20 @@ why, and the reader gets the popular posts.
 """
 
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Final
+from random import Random, SystemRandom
+from typing import Any, Final
 
 import httpx
 import orjson
 
-from live_ranking.feed.history import History, Shown, visit
+from live_ranking.feed.history import History, Shown
 from live_ranking.feed.limits import within
 from live_ranking.feed.lists import Entry, RankedList
+from live_ranking.feed.visits import Visit, named
 
 log = logging.getLogger(__name__)
 
@@ -24,9 +27,11 @@ RANK: Final = "/rank"
 ALGORITHM: Final = "personal-1"
 # The posts of a visit. Popular ones follow for those who read on.
 LENGTH: Final = 100
-# The limits in seconds: for checking the reader's token, for looking up what the reader has seen, for the
-# ranker, and for writing down what is shown. Together they leave a second for the way to Bluesky and back.
+# The limits in seconds: for checking the reader's token, for looking up the popular posts and what the reader
+# has seen, for the ranker, and for writing down what is shown. Together they leave most of a second for the
+# way to Bluesky and back.
 TOKEN_S: Final = 1.5
+POPULAR_S: Final = 0.2
 SEEN_S: Final = 0.4
 RANKER_S: Final = 1.5
 KEEPING_S: Final = 0.6
@@ -34,6 +39,15 @@ KEEPING_S: Final = 0.6
 
 class NotPersonal(Exception):
     """There is no list for this reader now. The message says why, in a few words for the log."""
+
+
+@dataclass(frozen=True, slots=True)
+class Found:
+    """What the ranker says: a list, what its model knew about each post, and which popular posts fit, too."""
+
+    own: RankedList
+    numbers: Mapping[str, Any]
+    fitting: Sequence[str]
 
 
 class Ranker:
@@ -47,54 +61,71 @@ class Ranker:
             transport=transport,
         )
 
-    def ask(self, reader: str, seen: Collection[str], count: int) -> tuple[datetime, str, tuple[Entry, ...]]:
-        """Return up to when the ranker knew what happened, the name of its method, and the posts."""
-        question = orjson.dumps({"reader": reader, "seen": list(seen), "count": count})
+    def ask(self, reader: str, seen: Collection[str], popular: Sequence[str], count: int) -> Found:
+        question = {"reader": reader, "seen": list(seen), "popular": popular, "count": count}
+        ask = partial(self._http.post, RANK, content=orjson.dumps(question))
         try:
-            answer = orjson.loads(within(RANKER_S, partial(self._http.post, RANK, content=question)).content)
+            answer = orjson.loads(within(RANKER_S, ask).content)
             if "reason" in answer:
                 raise NotPersonal(str(answer["reason"]))
             entries = tuple(Entry(uri, score, ()) for uri, score in answer["posts"])
-            return datetime.fromisoformat(answer["as_of"]), str(answer["algorithm"]), entries
+            as_of = datetime.fromisoformat(answer["as_of"])
+            own = RankedList("", as_of, str(answer["algorithm"]), entries)
+            return Found(own, dict(answer["numbers"]), tuple(answer["popular"]))
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError) as error:
             raise NotPersonal("no answer") from error
 
 
 class Personal:
-    """Makes a list when a visit begins, and finds it again for the next pages."""
+    """Makes a list when a visit begins, and finds it again for the next pages.
 
-    def __init__(self, feed_uri: str, ranker: Ranker, history: History) -> None:
+    ``draw`` decides which visits are mixed, and who goes first in them.
+    """
+
+    def __init__(
+        self, feed_uri: str, ranker: Ranker, history: History, *, draw: Random | None = None
+    ) -> None:
         self.feed_uri = feed_uri
         self._ranker = ranker
         self._history = history
+        self._draw = draw or SystemRandom()
 
-    def begin(self, reader: str, at: datetime, request_id: str, *, look_only: bool) -> RankedList:
-        """Return a new list for a reader, without posts that the reader has seen here in the last day.
+    def begin(
+        self,
+        reader: str,
+        at: datetime,
+        request_id: str,
+        popular: RankedList | None = None,
+        *,
+        count: int = LENGTH,
+    ) -> Visit:
+        """Begin a visit, without posts that the reader has seen here in the last day.
 
-        Apps look every minute whether there are new posts. Nobody sees what they get with ``look_only``, so
-        a single post is enough.
+        ``popular`` has the popular posts in the languages of the reader. Without them, no list is mixed.
         """
         try:
             seen = self._history.seen(reader, at, within_s=SEEN_S)
         except Exception as error:  # any failure of storage, and it must not end the visit
             log.warning("seen posts are not known", extra={"kind": type(error).__name__})
             seen = set()
-        as_of, algorithm, entries = self._ranker.ask(reader, seen, 1 if look_only else LENGTH)
-        if not entries:
+        uris = [entry.uri for entry in popular.entries] if popular else []
+        found = self._ranker.ask(reader, seen, uris, count)
+        if not found.own.entries:
             raise NotPersonal("nothing new")
-        return RankedList(visit(at, request_id), as_of, algorithm, entries)
+        name = named(at, request_id)
+        return Visit.begin(name, found.own, found.numbers, popular, found.fitting, self._draw)
 
     def keep(
-        self, reader: str, at: datetime, request_id: str, page: Shown, ranked: RankedList | None = None
+        self, reader: str, at: datetime, request_id: str, page: Shown, visit: Visit | None = None
     ) -> None:
-        """Write down a page, and with the first one of a visit also its list, for the next pages.
+        """Write down a page, and with the first one of a visit also its lists, for the next pages.
 
         If that fails, the page is shown all the same, and the next ones have popular posts.
         """
 
         def write() -> None:
-            if ranked:
-                self._history.keep(reader, at, request_id, ranked)
+            if visit:
+                self._history.keep(reader, at, request_id, visit)
             self._history.shown(reader, at, request_id, page)
 
         try:
@@ -111,4 +142,4 @@ class Personal:
             kept = None
         if kept is None:
             raise NotPersonal("list gone")
-        return kept
+        return kept.shown()

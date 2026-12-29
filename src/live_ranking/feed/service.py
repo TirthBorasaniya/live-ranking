@@ -6,6 +6,7 @@ import secrets
 import time
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Final
@@ -13,12 +14,13 @@ from typing import Any, Final
 import orjson
 
 from live_ranking.feed.about import PERSONAL_KEY, RECORD_KEY
-from live_ranking.feed.history import VISIT, History, Reaction, Shown
+from live_ranking.feed.history import History, Reaction, Shown
 from live_ranking.feed.identity import Directory, Unverified, verify
 from live_ranking.feed.limits import within
 from live_ranking.feed.lists import VERSION, Entry, Lists, NoList, RankedList
-from live_ranking.feed.personal import TOKEN_S, NotPersonal, Personal
+from live_ranking.feed.personal import LENGTH, POPULAR_S, TOKEN_S, NotPersonal, Personal
 from live_ranking.feed.privacy import privacy_page
+from live_ranking.feed.visits import VISIT
 from live_ranking.serving.web import Request, Response
 
 log = logging.getLogger(__name__)
@@ -153,12 +155,16 @@ class FeedService:
         version, start = _cursor(request.query.get("cursor"), VERSION, VISIT)
         languages = _languages(request.headers.get("accept-language", ""))
         at, request_id = self._time(), secrets.token_hex(16)
-        reader, reason = self._known_reader(request, within_s=TOKEN_S), None
+        reader, visit, reason = self._known_reader(request, within_s=TOKEN_S), None, None
         try:
             if reader is None:
                 raise NotPersonal("unknown reader")
             if version is None:
-                ranked = personal.begin(reader, at, request_id, look_only=limit == 1)
+                # Apps ask for one post every minute, to look for new ones. Nobody sees what they get.
+                popular = self._first_popular(languages) if limit > 1 else None
+                count = LENGTH if limit > 1 else 1
+                visit = personal.begin(reader, at, request_id, popular, count=count)
+                ranked = visit.shown()
             elif VISIT.fullmatch(version):
                 ranked = personal.go_on(reader, version)
             else:
@@ -173,10 +179,18 @@ class FeedService:
             page, following = ranked.page(languages, start, limit)
         if limit > 1 and page and reader:
             shown = Shown(PERSONAL_KEY, ranked.version, ranked.algorithm, languages, _posts(page), reason)
-            begins = version is None and reason is None
-            personal.keep(reader, at, request_id, shown, ranked if begins else None)
+            personal.keep(reader, at, request_id, shown, visit)
         # Whoever reads their own list to its end goes on with the popular posts.
         return _page(page, request_id, _place(ranked, following) or (None if reason else self._first_place()))
+
+    def _first_popular(self, languages: list[str]) -> RankedList | None:
+        """Return the first popular posts in some languages, if they are at hand."""
+        try:
+            popular = within(POPULAR_S, self.lists.current)
+        except (NoList, TimeoutError):
+            return None
+        page, _ = popular.page(languages, 0, LENGTH)
+        return replace(popular, entries=tuple(entry for _, entry in page))
 
     def _first_place(self) -> str | None:
         """Return where the popular posts begin, if there are any."""

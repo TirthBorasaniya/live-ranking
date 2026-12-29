@@ -6,7 +6,6 @@ folder of its reader, so everything about a reader can be found and removed with
 """
 
 import hmac
-import re
 import secrets
 import time
 from collections.abc import Iterable, Sequence
@@ -18,21 +17,14 @@ from typing import Final
 
 import orjson
 
-from live_ranking.feed.lists import RankedList, packed, unpacked
+from live_ranking.feed.visits import VISIT, Visit
 from live_ranking.objects import Objects
 
 FOLDER: Final = "readers/"
-# What a visit is called: its day, its time and the number of its first request.
-VISIT: Final = re.compile(r"([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{12})-([0-9a-f]{32})")
 DAY: Final = timedelta(days=1)
 # Apps report every few seconds what was seen, so one day of a busy reader has hundreds of reports.
 _REPORTS: Final = 500
 _READING: Final = ThreadPoolExecutor(16, "reports")
-
-
-def visit(at: datetime, request_id: str) -> str:
-    """Name a visit, so that its list can be found by the name and the reader."""
-    return f"{at.astimezone(UTC):%Y%m%dT%H%M%S%f}-{request_id}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,19 +86,19 @@ class History:
         rows = [[each.event, each.uri, each.request_id] for each in reactions]
         self._write(did, at, f"{secrets.token_hex(8)}-reacted", {"reactions": rows})
 
-    def keep(self, did: str, at: datetime, request_id: str, ranked: RankedList) -> None:
-        """Store the list of a visit. Its later pages come from it."""
-        self._write(did, at, f"{request_id}-list", {"list": ranked.version, **packed(ranked)})
+    def keep(self, did: str, at: datetime, request_id: str, visit: Visit) -> None:
+        """Store a visit with both of its lists. Its later pages come from it."""
+        self._write(did, at, f"{request_id}-list", visit.packed())
 
-    def kept(self, did: str, version: str) -> RankedList | None:
-        """Return the list of a visit of the same reader, or None if there is none."""
-        if not (found := VISIT.fullmatch(version)):
+    def kept(self, did: str, name: str) -> Visit | None:
+        """Return a visit of the same reader, or None if there is none with that name."""
+        if not (found := VISIT.fullmatch(name)):
             raise ValueError("not a visit")
         year, month, day, at, request_id = found.groups()
         data = self._objects.read(
             f"{FOLDER}{self.code(did)}/{year}-{month}-{day}/{at}-{request_id}-list.json"
         )
-        return None if data is None else unpacked(version, data)
+        return None if data is None else Visit.unpacked(data)
 
     def seen(self, did: str, now: datetime, *, within_s: float) -> set[str]:
         """Return the posts that the reader's app reported in the last day.

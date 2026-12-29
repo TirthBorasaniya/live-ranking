@@ -5,7 +5,7 @@ thousands. The settings are the same objects.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 import numpy as np
@@ -85,6 +85,15 @@ class LiveRanker:
     def knows(self, reader: int, now_us: int) -> bool:
         """Say whether a reader liked something in the day before a moment. Others would get popular posts."""
         return len(_liked(self.state.likes.given_by(reader), now_us)) > 0
+
+    def fits(self, reader: int, posts: U64, now_us: int) -> Bools:
+        """Say which of some posts could be shown to a reader, in any language.
+
+        They must not be gone or older than a day, not be the reader's own, and not be liked already.
+        """
+        case = self._case(reader, now_us, self.state.likes.given_by(reader))
+        any_language = np.full(len(self.state.languages.known), True)
+        return replace(case, fitting=any_language).offers(posts, self.state.posts.about(posts))
 
     def rank(self, reader: int, now_us: int, known_us: int) -> Answer:
         """Return the posts for a reader at a moment, from what happened before ``known_us``."""

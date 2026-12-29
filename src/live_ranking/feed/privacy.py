@@ -40,7 +40,8 @@ delete one of them, or your account, it is deleted here too, within about nine d
 _PERSONAL: Final = """<h2>If you read {name}</h2>
 <p>This feed chooses posts for you by what you liked on Bluesky in the last 24 hours, and by what other
 people liked who liked the same posts. Likes on Bluesky are public. It leaves out what you have seen in it in
-the last day. The list that was made for you is one of the records above.</p>
+the last day. In about half of your visits, popular posts take turns with yours, to learn which of both lists
+people like more. Both lists are among the records above.</p>
 """
 
 

@@ -1,6 +1,7 @@
 """The feed with a list for each reader, from the request to the log, with a stand-in for the ranker."""
 
 import json
+import random
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -24,6 +25,7 @@ from tests.tokens import FakeDirectory, Reader
 GENERATOR = f"at://did:plc:{'o' * 24}/app.bsky.feed.generator"
 POPULAR, OWN = f"{GENERATOR}/popular-now", f"{GENERATOR}/personal-now"
 NOW = START.timestamp()
+SEEN = "app.bsky.feed.defs#interactionSeen"
 
 
 def uri(kind: str, n: int) -> str:
@@ -36,6 +38,7 @@ class Rankers:
     def __init__(self) -> None:
         self.asked: list[dict[str, Any]] = []
         self.posts = [uri("q", n) for n in range(60)]
+        self.liked: set[str] = set()
         self.instead: Callable[[], httpx.Response] | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -45,14 +48,35 @@ class Rankers:
         if self.instead:
             return self.instead()
         posts = [[post, 1.5] for post in self.posts if post not in asked["seen"]][: asked["count"]]
-        answer = {"as_of": START.isoformat(), "algorithm": "personal-1-0123abcd", "posts": posts}
+        answer = {
+            "as_of": START.isoformat(),
+            "algorithm": "personal-1-0123abcd",
+            "posts": posts,
+            "numbers": {"names": ["age"], "values": [[number / 4] for number in range(len(posts))]},
+            "popular": [post for post in asked["popular"] if post not in {*asked["seen"], *self.liked}],
+        }
         return httpx.Response(200, json=answer)
+
+
+class Coin(random.Random):
+    """Always falls on the same side."""
+
+    def __init__(self, side: float) -> None:
+        super().__init__(1)
+        self.side = side
+
+    def random(self) -> float:
+        return self.side
+
+
+NEVER_MIXED, ALWAYS_MIXED = Coin(0.99), Coin(0.0)
+NOTHING = {"as_of": START.isoformat(), "algorithm": "x", "posts": [], "numbers": {}, "popular": []}
 
 
 class Feeds:
     """The feed function with both feeds. There are 100 popular posts, half of them Japanese."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, draw: random.Random = NEVER_MIXED) -> None:
         self.files, self.ranker = Folder(folder), Rankers()
         self.reader, self.other = Reader("r"), Reader("t")
         self.accounts = FakeDirectory(self.reader, self.other)
@@ -66,7 +90,7 @@ class Feeds:
             lists=Lists(self.files, clock=lambda: self.now),
             history=history,
             directory=self.accounts.directory(),
-            personal=Personal(OWN, ranker, history),
+            personal=Personal(OWN, ranker, history, draw=draw),
             now=lambda: self.now,
         )
 
@@ -92,11 +116,10 @@ class Feeds:
         check_output(s.SKELETON, found)
         return found
 
-    def report(self, page: dict[str, Any], *posts: str, by: Reader | None = None) -> None:
-        """Say that some posts of a page were seen, like Bluesky's app does."""
+    def report(self, page: dict[str, Any], *posts: str, by: Reader | None = None, event: str = SEEN) -> None:
+        """Say that some posts of a page were seen or liked, as Bluesky's app does."""
         token = (by or self.reader).token(self.service.did, s.INTERACTIONS, self.now + 60)
-        seen = "app.bsky.feed.defs#interactionSeen"
-        body = {"interactions": [{"item": post, "event": seen, "reqId": page["reqId"]} for post in posts]}
+        body = {"interactions": [{"item": post, "event": event, "reqId": page["reqId"]} for post in posts]}
         headers = {"authorization": f"Bearer {token}"}
         request = Request("POST", f"/xrpc/{s.INTERACTIONS}", {}, headers, json.dumps(body).encode())
         assert self.service.handle(request).status == 200
@@ -127,7 +150,8 @@ def test_a_visit_stays_with_the_list_that_it_began_with(feeds: Feeds) -> None:
     assert posts(second) == [uri("q", n) for n in range(25, 50)]
     assert len(feeds.ranker.asked) == 1
     asked = feeds.ranker.asked[0]
-    assert asked == {"reader": feeds.reader.did, "seen": [], "count": 100}
+    popular = [uri("p", n) for n in range(100)]
+    assert asked == {"reader": feeds.reader.did, "seen": [], "popular": popular, "count": 100}
     assert posts(feeds.ask(limit="5")) == [uri("z", n) for n in range(5)], "a new visit has a new list"
 
     pages = feeds.log()
@@ -139,8 +163,39 @@ def test_a_visit_stays_with_the_list_that_it_began_with(feeds: Feeds) -> None:
     kept = feeds.log("list")
     assert [each["list"] for each in kept] == [pages[0]["list"], pages[2]["list"]]
     assert kept[0]["list"] == pages[1]["list"]
-    assert [post for post, *_ in kept[0]["posts"]] == [uri("q", n) for n in range(60)]
     assert kept[0]["as_of"] == START.isoformat()
+
+
+def test_both_lists_are_written_down_even_if_only_one_is_shown(feeds: Feeds) -> None:
+    feeds.ranker.liked = {uri("p", 1)}
+    assert posts(feeds.ask(limit="30", languages="en")) == [uri("q", n) for n in range(30)]
+    (visit,) = feeds.log("list")
+    assert not visit["mixed"]
+    assert visit["own"] == [[uri("q", n), 1.5] for n in range(60)]
+    assert visit["numbers"] == {"names": ["age"], "values": [[n / 4] for n in range(60)]}
+    assert visit["popular"] == [uri("p", n) for n in range(3, 100, 2)], "those that fit, in the language"
+    assert visit["popular_list"] == feeds.service.lists.current().version
+    assert visit["turns"] == [["personal", n] for n in range(60)]
+
+
+def test_in_a_mixed_visit_both_lists_take_turns(tmp_path: Path) -> None:
+    feeds = Feeds(tmp_path, ALWAYS_MIXED)
+    feeds.publish()
+    feeds.ranker.posts = [uri("q", 0), uri("p", 3), *(uri("q", n) for n in range(1, 60))]
+    first = feeds.ask(limit="6", languages="en")
+    # The third post is on both lists. The reader's own one brings it, so the other goes on with its next one.
+    expected = [uri(*post) for post in (("q", 0), ("p", 1), ("p", 3), ("p", 5), ("q", 1), ("p", 7))]
+    assert posts(first) == expected
+    (visit,) = feeds.log("list")
+    assert visit["mixed"]
+    assert visit["turns"][:6] == [
+        ["personal", 0], ["popular", 0], ["personal", 1], ["popular", 2], ["personal", 2], ["popular", 3],
+    ]  # fmt: skip
+    assert feeds.log()[0]["algorithm"] == "personal-1-0123abcd+popular-1"
+    second = feeds.ask(limit="100", languages="en", cursor=first["cursor"])
+    assert len({*posts(first), *posts(second)}) == len(visit["turns"]) == 2 * 49
+    third = feeds.ask(limit="5", languages="en", cursor=second["cursor"])
+    assert posts(third) == [uri("p", n) for n in range(1, 11, 2)], "then the popular list begins"
 
 
 def test_popular_posts_follow_the_list_of_the_reader(feeds: Feeds) -> None:
@@ -175,8 +230,7 @@ def refused() -> httpx.Response:
         (lambda: httpx.Response(200, text="<html>"), "no answer"),
         (lambda: httpx.Response(200, json=[]), "no answer"),
         (lambda: httpx.Response(200, json={"as_of": "now", "algorithm": "x", "posts": []}), "no answer"),
-        (lambda: httpx.Response(200, json={"as_of": START.isoformat(), "algorithm": "x", "posts": []}),
-         "nothing new"),
+        (lambda: httpx.Response(200, json=NOTHING), "nothing new"),
     ],
 )  # fmt: skip
 def test_readers_get_popular_posts_whatever_happens_to_the_ranker(
@@ -212,7 +266,7 @@ def test_what_a_reader_has_seen_does_not_come_again(feeds: Feeds) -> None:
 def test_the_minutely_look_for_new_posts_leaves_no_trace(feeds: Feeds) -> None:
     page = feeds.ask(limit="1")
     assert posts(page) == [uri("q", 0)]
-    assert feeds.ranker.asked[0]["count"] == 1
+    assert (feeds.ranker.asked[0]["count"], feeds.ranker.asked[0]["popular"]) == (1, [])
     assert feeds.log() == feeds.log("list") == []
     assert posts(feeds.ask(limit="2", cursor=page["cursor"])) == [uri("p", 0), uri("p", 1)]
 
@@ -293,6 +347,7 @@ def test_both_feeds_are_announced(feeds: Feeds) -> None:
     notice = feeds.service.handle(Request("GET", "/privacy")).body.decode()
     assert "<h2>If you read Personal Now</h2>" in notice
     assert "to leave out what you have seen" in notice
+    assert "popular posts take turns with yours" in notice
 
 
 def test_no_account_or_post_reaches_the_application_log(
