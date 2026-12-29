@@ -1,10 +1,11 @@
 """Random days on a small network, with everything that can happen to posts, likes and accounts."""
 
 import random
+from dataclasses import replace
 from typing import Any
 
-from live_ranking.events import LIKE, Event, to_us
-from tests.helpers import START, account, delete, post, reaction, tid
+from live_ranking.events import LIKE, REPOST, Event, to_us
+from tests.helpers import START, account, delete, number, post, reaction, tid
 
 HOUR_US = 3_600_000_000
 # The day before the history day, the history day, and the day of the cases.
@@ -85,3 +86,13 @@ def made_up_days(seed: int, *, days: int = 3, events: int = 900) -> list[Event]:
         else:
             away.add(did)
             add(account, did, draw.choice(["deleted", "takendown", "deactivated", "suspended"]))
+
+
+def with_reposts(events: list[Event]) -> list[Event]:
+    """Let readers also repost about a third of the posts that they like, until they undo that like."""
+    found: list[Event] = []
+    for event in events:
+        found.append(event)
+        if event.collection == LIKE and event.rkey and number(event.rkey) % 3 == 0:
+            found.append(replace(event, collection=REPOST))
+    return [replace(event, seq=place) for place, event in enumerate(found, start=1)]

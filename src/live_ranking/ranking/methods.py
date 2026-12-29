@@ -19,7 +19,7 @@ POPULAR: Final = "popular"
 # The number of posts that a method finds for the next step of the ranking.
 LENGTH: Final = 500
 # Popular posts in reserve, because a case may not offer all of them.
-_SPARE: Final = 500
+SPARE: Final = 500
 # More cases at once need more memory.
 _BATCH: Final = 2_000
 
@@ -233,7 +233,7 @@ def prepare_hour(con: duckdb.DuckDBPyConnection, hour: int, length: int = LENGTH
     * ``_popular``: language, post and score, for the popular posts of each language and of all ("*")
     * ``_busy``: how many likes each reader gave in the last day
     """
-    run(con, _HOUR.format(hour=hour, length=length + _SPARE))
+    run(con, _HOUR.format(hour=hour, length=length + SPARE))
 
 
 def put_in_order(

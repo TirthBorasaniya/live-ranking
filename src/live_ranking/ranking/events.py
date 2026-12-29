@@ -31,13 +31,13 @@ COUNTERS: Final = Definitions(
 )
 NEVER: Final = 2**63 - 1
 
-_REACTIONS: Final = {"likes": "like", "reposts": "repost"}
-_OF_POSTS: Final = ("did", "rkey", "seen_at", "langs", "reply_parent", "labels")
-_OF_REACTIONS: Final = ("did", "rkey", "seen_at", "subject_did", "subject_rkey")
+REACTIONS: Final = {"likes": "like", "reposts": "repost"}
+POST_COLUMNS: Final = ("did", "rkey", "seen_at", "langs", "reply_parent", "labels")
+REACTION_COLUMNS: Final = ("did", "rkey", "seen_at", "subject_did", "subject_rkey")
 # Half of an MD5 sum is the same number everywhere, so every run draws the same readers.
 _NUMBER: Final = "md5_number_lower({})"
-_ACCOUNT: Final = _NUMBER.format("did")
-_RECORD: Final = _NUMBER.format("did || '/' || rkey")
+ACCOUNT: Final = _NUMBER.format("did")
+RECORD: Final = _NUMBER.format("did || '/' || rkey")
 
 _SETUP: Final = f"""
 CREATE OR REPLACE TABLE posts (
@@ -49,9 +49,9 @@ CREATE OR REPLACE TABLE likes (
 );
 CREATE OR REPLACE TABLE reposts AS FROM likes;
 CREATE OR REPLACE TEMP TABLE _deleted AS
-SELECT collection, {_RECORD} AS record, epoch_us(seen_at) AS time_us FROM deletes;
+SELECT collection, {RECORD} AS record, epoch_us(seen_at) AS time_us FROM deletes;
 CREATE OR REPLACE TEMP TABLE _left AS
-SELECT {_ACCOUNT} AS account, epoch_us(seen_at) AS time_us
+SELECT {ACCOUNT} AS account, epoch_us(seen_at) AS time_us
 FROM account_events WHERE event = 'status' AND NOT active
 """
 _ADD: Final = f"""
@@ -63,17 +63,17 @@ ASOF LEFT JOIN (SELECT record, time_us FROM _deleted WHERE collection = '{{kind}
 ASOF LEFT JOIN _left a ON a.account = r.account AND a.time_us >= r.since_us
 ORDER BY r.since_us
 """
-# A post without a language has the language ''.
-_POSTS: Final = f"""
-SELECT {_RECORD} AS record, {_ACCOUNT} AS account, record AS post, account AS author,
-    if(len(langs) = 0, [''], {LANGUAGES.format("langs")}) AS languages,
+# Rows of the table ``stored``. A post without a language has the language ''.
+POST_ROWS: Final = f"""
+SELECT {RECORD} AS record, {ACCOUNT} AS account, did || '/' || rkey AS name, record AS post,
+    account AS author, if(len(langs) = 0, [''], {LANGUAGES.format("langs")}) AS languages,
     reply_parent IS NOT NULL AS reply, list_has_any(labels, {list(UNSAFE)}) AS unsafe,
     epoch_us(seen_at) AS since_us
 FROM stored
 """
 # Likes of oneself say nothing about a post.
-_OF_READERS: Final = f"""
-SELECT {_RECORD} AS record, {_ACCOUNT} AS account, account AS reader,
+REACTION_ROWS: Final = f"""
+SELECT {RECORD} AS record, {ACCOUNT} AS account, account AS reader,
     {_NUMBER.format("subject_did || '/' || subject_rkey")} AS post, {_NUMBER.format("subject_did")} AS author,
     epoch_us(seen_at) AS since_us
 FROM stored WHERE did <> subject_did
@@ -135,10 +135,11 @@ def load(
     for name in ("deletes", "account_events"):
         con.register(name, store.stored(name, start, end))
     run(con, _SETUP)
+    nameless = f"SELECT * EXCLUDE (name) FROM ({POST_ROWS})"
     for source, table, kind, rows, columns in (
-        ("posts", "posts", "post", _POSTS, _OF_POSTS),
-        ("post_edits", "posts", "post", _POSTS, _OF_POSTS),
-        *((table, table, kind, _OF_READERS, _OF_REACTIONS) for table, kind in _REACTIONS.items()),
+        ("posts", "posts", "post", nameless, POST_COLUMNS),
+        ("post_edits", "posts", "post", nameless, POST_COLUMNS),
+        *((table, table, kind, REACTION_ROWS, REACTION_COLUMNS) for table, kind in REACTIONS.items()),
     ):
         stored = store.snapshot(source, start, end)
         for number in range(int((end - start) / HOUR)):
@@ -146,7 +147,7 @@ def load(
             con.register("stored", stored.scan(hour, hour + HOUR, columns).read_all())
             run(con, _ADD.format(table=table, rows=rows, kind=kind))
     run(con, _FIRST_SIGHTINGS)
-    for table in _REACTIONS:
+    for table in REACTIONS:
         run(con, _JOINED.format(table=table))
     run(con, _EVENTS)
     for name in ("deletes", "account_events", "stored"):
