@@ -27,7 +27,7 @@ from live_ranking.sources.live import HOSTS, LiveSource
 from live_ranking.storage.store import HOUR, Store, floor_hour
 
 # How far back to begin, and how long to follow the present.
-MINUTES_BACK: Final = 9
+MINUTES_BACK: Final = 4
 SECONDS_LIVE: Final = 30
 _REACTED: Final = "reader, post, author, since_us, until_us"
 _ROWS: Final = {
