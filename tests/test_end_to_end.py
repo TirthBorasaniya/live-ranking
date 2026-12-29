@@ -148,3 +148,23 @@ def test_the_ranker_leaves_a_copy_when_it_is_asked_to_stop(folder: Path) -> None
 def test_without_a_model_the_ranker_does_not_start(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["--data-dir", str(tmp_path), "serve"]) == 1
     assert "no model has learned" in capfd.readouterr().err
+
+
+def test_the_readme_says_what_was_measured() -> None:
+    feed, stream, model = (
+        json.loads((ROOT / f"results/ranker-live-{name}.json").read_text())["result"]
+        for name in ("feed", "stream", "model")
+    )
+    readme = " ".join((ROOT / "README.md").read_text().split())
+    assert feed["while_it_runs"]["within_a_second"] >= 0.95
+    for when in ("while_it_runs", "while_it_is_stopped", "after_a_restart"):
+        visits, own, popular, answer = (
+            feed[when][each]
+            for each in ("visits", "with_a_list_of_their_own", "with_popular_posts", "answer")
+        )
+        times = " | ".join(f"{answer[each] / 1000:.2f} s" for each in ("median_ms", "p95_ms", "longest_ms"))
+        assert f" | {visits} | {own} | {sum(popular.values())} | {times} |" in readme
+    assert [stream[name]["different"] for name in ("likes", "reposts", "posts")] == [0, 0, 0]
+    assert f"with {stream['events']:,} events" in readme
+    assert f"{stream['likes']['undone_or_deleted']:,} undone likes" in readme
+    assert f"[{100 * model['more_ndcg']['value']:.0f}% (" in readme

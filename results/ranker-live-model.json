@@ -1,0 +1,61 @@
+{
+  "made_with": {
+    "commit": "fd47554c3a80bd57b30417789bc1e4d718c11f40",
+    "started_at": "2026-12-29T22:18:58+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "learned_on": "2026-12-09",
+    "cases_to_learn_from": 5000,
+    "rows_to_learn_from": 163700,
+    "settings": {
+      "facts": [],
+      "numbers": [
+        "post_likes_10m",
+        "post_likes_1h",
+        "post_likes_24h",
+        "post_trend_24h",
+        "post_waited_24h",
+        "post_reposts_1h",
+        "post_reposts_24h",
+        "author_likes_1h",
+        "author_likes_24h",
+        "author_posts_1h",
+        "author_posts_24h",
+        "reader_likes_1h",
+        "reader_likes_24h",
+        "reader_author_likes_1h",
+        "reader_author_likes_24h",
+        "age",
+        "popular_place",
+        "shared_place",
+        "authors_place",
+        "shared_score"
+      ],
+      "leaves": 63,
+      "rounds": 400,
+      "rare": 20
+    },
+    "compared_on": "2026-12-10",
+    "cases": 1500,
+    "ndcg": {
+      "shared": {
+        "value": 0.12505839239942035,
+        "low": 0.11467562971905902,
+        "high": 0.13592712560883857
+      },
+      "ranker": {
+        "value": 0.21155854664260212,
+        "low": 0.1968976745611035,
+        "high": 0.22694778052803047
+      }
+    },
+    "more_ndcg": {
+      "value": 0.6916781239831667,
+      "low": 0.5762703158560949,
+      "high": 0.8293223727599998
+    },
+    "used": true
+  }
+}

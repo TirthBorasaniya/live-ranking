@@ -1,0 +1,28 @@
+{
+  "made_with": {
+    "commit": "cdd762e1f02912127b19929a3a95c5922321ccf2",
+    "started_at": "2026-12-29T23:01:18+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "begins": "2026-12-29T22:57:18.889328+00:00",
+    "minutes": 4.5233121333333335,
+    "events": 117603,
+    "likes": {
+      "rows": 84251,
+      "undone_or_deleted": 517,
+      "different": 0
+    },
+    "reposts": {
+      "rows": 12171,
+      "undone_or_deleted": 43,
+      "different": 0
+    },
+    "posts": {
+      "rows": 13966,
+      "undone_or_deleted": 90,
+      "different": 0
+    }
+  }
+}

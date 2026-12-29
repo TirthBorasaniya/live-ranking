@@ -13,6 +13,7 @@ sizes and times, never account ids or text. They stop writing at `LIVE_RANKING_M
 | `backfill --days 90` | Store older hours from the archive. Needs `JETSTREAM_API_KEY`. `--dry-run` only says how much there is to download. |
 | `purge` | Apply deletes to stored hours, drop hours older than 90 days, remove unreferenced files |
 | `rank` | Publish a new list of popular posts |
+| `serve --publisher DID --contact HANDLE` | Answer requests for the feeds on this computer. `--ranker URL` adds the personal one. Needs a random text in `LIVE_RANKING_READER_KEY`. |
 | `verify --hour H` | Compare a stored hour with a second reading, from the other host or the archive |
 | `status` | Show what is stored |
 | `parity --start H --hours 3` | Compute the features of stored hours with both engines and compare them |
@@ -40,7 +41,7 @@ These need the optional packages: `uv sync --extra models`. The logs are in the 
 
 These compare ways to order Bluesky posts for one reader, by the [protocol](ranker-protocol.md). They need the optional
 packages and the hours from 7 to 10 December 2026 in `LIVE_RANKING_DATA_DIR` (`live-ranking backfill --hour ...`). What
-they learn stays in the folder `ranker` next to these hours.
+they learn stays in the folder `ranker` next to these hours. The last six are about the live ranking.
 
 | Command | Purpose |
 |---|---|
@@ -55,6 +56,10 @@ they learn stays in the folder `ranker` next to these hours.
 | `test` | The final test on 11 December 2026. It ran once and refuses to run again. |
 | `live` | Compare the answers of the live ranking with the SQL, for moments of the settings day |
 | `live-speed` | Measure the memory, speed and restart of the live ranking with a full day in memory |
+| `live-stream` | Follow the live stream for some minutes, read them again, and compare the live state with the SQL. Needs no stored hours. |
+| `teach` | Let a model learn from the live ranker's own answers, and keep it if it beats shared likes on the next day |
+| `live-feed` | Measure the personal feed from the request to the answer, while the live stream comes in and the ranker stops |
+| `serve` | Follow the live stream and rank for the feed service on this computer. Without a copy of the state it begins a day back, which means 10 GB. `--look-back 1` begins an hour back. |
 
 ## Results files
 

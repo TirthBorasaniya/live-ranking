@@ -108,7 +108,7 @@ def test_the_readme_says_what_was_measured() -> None:
     assert (compared["other_posts"], compared["other_numbers"], compared["other_places"]) == (0, 0, 0)
     assert compared["answers"] == check.MOMENTS
     readme = " ".join((results.parent / "README.md").read_text().split())
-    assert f"At {compared['answers']:,} moments spread over one day" in readme
+    assert f"At {compared['answers']:,} moments spread over one stored day" in readme
     assert f"the same {compared['numbers'] / 1e6:.1f} million numbers" in readme
     assert (
         f"| Memory of the process, at its highest | {measured['largest_memory_bytes'] / 1e9:.1f} GB |"

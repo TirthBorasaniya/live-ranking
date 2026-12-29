@@ -6,15 +6,16 @@ A ranking platform for a social feed and for ads. It collects the public Bluesky
 posts, and computes features the same way for training and for live use. On the same code, an offline ads module
 predicts clicks and spends budgets, tested on public auction logs.
 
-**Status: nothing is deployed.** Everything here has run on one computer and in a simulated AWS only. The feed has no
-readers, and it is not personal yet. [What is not deployed or built](#what-is-not-deployed-or-built) has the full list.
+**Status: nothing is deployed.** Everything here has run on one computer and in a simulated AWS only. The feeds have no
+readers. [What is not deployed or built](#what-is-not-deployed-or-built) has the full list.
 
 | Part | What it does | State |
 |---|---|---|
 | Collector | Stores the Bluesky stream hour by hour and removes what users delete | works, not deployed |
-| Feed | Serves the posts that people like most right now, in the reader's languages | works, not deployed |
-| Shared features | Computes each feature with SQL for past requests, and with Flink or in memory from a stream | equal results, no live events yet |
-| Order for one reader | Ranks posts by known authors, by what similar people like, and by counters | tested offline, live version not connected |
+| Popular feed | Serves the posts that people like most right now, in the reader's languages | works, not deployed |
+| Personal feed | Ranks posts for each reader from the live stream, and shows popular ones if anything fails | works on one computer |
+| Shared features | Computes each feature with SQL for past requests, and with Flink or in memory from a stream | equal results |
+| Order for one reader | Ranks posts by known authors, by what similar people like, and by counters | tested offline, used by the personal feed |
 | Click prediction | Predicts clicks on ads and follows changes of the click rate | tested offline |
 | Bidding | Turns predictions into bids and spreads a budget over the day | tested offline |
 | Bid service | Answers a bid request in 0.30 ms at the 99th percentile | measured on one machine |
@@ -29,7 +30,7 @@ flowchart TB
     toml["features.toml<br>each feature once"] --> sql["DuckDB SQL<br>past requests"]
     toml --> flink["Flink job<br>from a stream"]
     toml --> live["live state<br>last day in memory"]
-    jetstream -.-> live
+    jetstream --> live
     logs[("iPinYou ad logs")] --> sql
     tables --> popular["popular posts<br>most liked now"]
     tables --> sql
@@ -39,9 +40,9 @@ flowchart TB
     sql --> parity{{"parity<br>equal results"}}
     flink --> parity
     live --> parity
-    live --> personal["order for one reader<br>not in the feed yet"]
+    live --> personal["ranker<br>order for one reader"]
     learning --> personal
-    personal -.-> feed
+    personal --> feed
     learning --> clicks["click model"]
     clicks --> bids["bids<br>budget and pace"]
     bids --> replay["replay at<br>recorded prices"]
@@ -56,9 +57,8 @@ flowchart TB
     linkStyle default stroke:#6b7280
 ```
 
-Blue is the Bluesky part, orange the ads module, and green the code that both share. The dashed links are not built.
-[docs/design.md](docs/design.md) explains the design, and [DECISIONS.md](DECISIONS.md) the choices behind it, with the
-alternatives.
+Blue is the Bluesky part, orange the ads module, and green the code that both share. [docs/design.md](docs/design.md)
+explains the design, and [DECISIONS.md](DECISIONS.md) the choices behind it, with the alternatives.
 
 ## Bluesky collector and feed
 
@@ -103,7 +103,7 @@ version](#order-for-one-reader) of the ranking has a third engine, which counts 
 
 ## Order for one reader
 
-The feed shows everyone the same popular posts. Better orders for a single reader were compared offline, on five days of
+The popular feed shows everyone the same posts. Better orders for a single reader were compared offline, on five days of
 December 2026 and by a [protocol](docs/ranker-protocol.md) that was fixed before each step. Models learned on two days,
 and the next one chose all settings. The last one, 11 December, was [opened once](results/ranker-test.json). It has
 120,225 cases: a reader at one moment, and what this reader liked within the hour after it.
@@ -144,16 +144,17 @@ These results have limits:
 - **Nobody knows which posts these readers were shown.** The measure is what they liked, wherever they saw it, so it
   favours posts that other feeds had shown them. Only readers can tell whether an order is better.
 - **With real readers, fresh data may bring less.** Many people read their feed in the order of time. They see new posts
-  first and so they like these, which favours a fresh ranker here. No live service computes fresh data yet.
+  first and so they like these, which favours a fresh ranker here.
 - **More than half of the liked posts are not found.** The three methods together find 44% of them, and the ranker
   cannot show the others.
 - **It is one Friday.** Weekends and other weeks may differ. One list of settings was also made longer after a first
   look at the day that chose them. The [protocol](docs/ranker-protocol.md) says why.
 
 **A live version gives the same answers.** One process keeps the last 24 hours in memory: 20.9 million likes, 3.1
-million reposts and 3.4 million posts. Stored hours took the place of the live stream. At 1,000 moments spread over one
-day, this process and the SQL found the [same posts](results/ranker-live.json), the same 8.4 million numbers about them,
-and the same order.
+million reposts and 3.4 million posts. At 1,000 moments spread over one stored day, this process and the SQL found the
+[same posts](results/ranker-live.json), the same 8.4 million numbers about them, and the same order. Its model learned
+from its own answers. On the next day, it had [69% (58% to 83%) more NDCG](results/ranker-live-model.json) than
+following people with the same likes, when both knew everything up to the moment.
 
 | [Measured](results/ranker-live-speed.json) on a busy laptop | |
 |---|---|
@@ -161,6 +162,36 @@ and the same order.
 | Time for an answer | 45 ms for half of the readers, 78 ms for 99% |
 | Time to take in one second of news | 16 ms, for 332 events |
 | Restart from a copy on disk | 6 seconds, and 5 more to take in 55 missed minutes |
+
+## Personal feed
+
+Next to the popular feed, there is one with a list for each reader. The ranker, a process of its own, follows Bluesky's
+live stream and keeps the last day in memory. For each visit, the feed service asks it for a list. Bluesky waits five
+seconds for an answer, so every step has a [limit](docs/design.md#personal-feed). Whatever is late or fails, the reader
+gets the popular posts.
+
+It was [measured](results/ranker-live-feed.json) on one busy laptop, with a full day in memory, while the live stream
+came in and Bluesky checked every post. Two readers per second opened the feed:
+
+| The ranker | Visits | Own list | Popular posts | Half within | 95% within | All within |
+|---|---|---|---|---|---|---|
+| runs | 300 | 298 | 2 | 0.36 s | 0.66 s | 1.07 s |
+| is stopped | 60 | 0 | 60 | 0.06 s | 0.07 s | 0.10 s |
+| is back after 11 seconds | 60 | 60 | 0 | 0.38 s | 0.53 s | 0.63 s |
+
+Two of the readers got popular posts while the ranker ran, because Bluesky's check did not answer in time.
+
+- **The lists are fresh.** The newest events that a list took into account were 0.71 s old in the middle, and at most
+  1.22 s for 95% of the lists.
+- **Nothing gets lost between the stream and the state.** After 5 minutes of the live stream with 117,603 events, the
+  state had the [same likes, reposts and posts](results/ranker-live-stream.json) as the SQL had from a second reading,
+  with 517 undone likes among them.
+- **Posts that a reader has seen do not come again,** and Bluesky's moderation labels are checked for every post when a
+  list is made.
+
+Two things were not real. The day in memory was a stored one, moved to the present, because a day of the stream is a
+download of about 10 GB. And a program sent the requests, so a stand-in for the public directory of accounts confirmed
+their signatures.
 
 ## Click prediction
 
@@ -270,16 +301,16 @@ step of a write and of a purge. The answers of the feed are checked against Blue
 
 ## What is not deployed or built
 
-- **Nothing runs anywhere.** There is no server behind this repository, and the feed is not announced on Bluesky. The
+- **Nothing runs anywhere.** There is no server behind this repository, and no feed is announced on Bluesky. The
   Terraform code has been applied to a simulated AWS only.
-- **The feed is not personal.** Everyone who reads the same languages gets the same list. The live version of the order
-  for one reader has only seen stored hours. Nothing sends it the live stream, and the feed service does not ask it.
-- **The Flink job has only computed replayed events.** The live version does not need it, because it counts from the
+- **The personal feed has only run on one computer.** The Terraform code has no server for the ranker, so the function
+  on AWS would serve the popular feed only.
+- **The Flink job has only computed replayed events.** The personal feed does not need it, because it counts from the
   likes that it holds.
 - **The collector has stored days, not months.** Five days of December 2026 were loaded from the archive. The full
   backfill of 90 days has not been run.
-- **There are no readers, and so no experiments.** The feed can record what it shows, but nothing has been learned from
-  that.
+- **There are no readers, and so no experiments.** The feeds can record what they show, but nothing has been learned
+  from that. Only readers can tell whether the personal feed is better for them.
 - **The bids have never met a live auction.** The bid service is made for measuring. It keeps its state in memory and
   forgets what was spent when it stops.
 

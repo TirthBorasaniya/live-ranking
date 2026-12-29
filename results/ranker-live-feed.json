@@ -1,0 +1,79 @@
+{
+  "made_with": {
+    "commit": "7024e090c3be6198377b13235ec80459556999ab",
+    "started_at": "2026-12-29T23:30:07+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "day_in_memory": "2026-12-10",
+    "visits_per_second": 2.0,
+    "processes_waiting_for_a_processor": 12.73828125,
+    "ranker": {
+      "seconds_to_start": 4.58541112500825,
+      "as_of": "2026-12-29T23:33:41.180712+00:00",
+      "seconds_behind": 0.347892,
+      "in_memory": {
+        "hours": 26,
+        "likes": 21500629,
+        "reposts": 3245005,
+        "posts": 3490423
+      },
+      "largest_memory_bytes": 1524533480,
+      "algorithm": "personal-1-87eb092b"
+    },
+    "while_it_runs": {
+      "visits": 300,
+      "with_a_list_of_their_own": 298,
+      "with_popular_posts": {
+        "not checked": 2
+      },
+      "answer": {
+        "median_ms": 362.3569314950146,
+        "p95_ms": 661.767590243835,
+        "p99_ms": 744.3019712623183,
+        "longest_ms": 1065.8990106894635
+      },
+      "within_a_second": 0.99,
+      "data_behind": {
+        "median_ms": 710.288,
+        "p95_ms": 1223.3379999999988,
+        "p99_ms": 1590.777999999995,
+        "longest_ms": 58433.882
+      }
+    },
+    "while_it_is_stopped": {
+      "visits": 60,
+      "with_a_list_of_their_own": 0,
+      "with_popular_posts": {
+        "no answer": 60
+      },
+      "answer": {
+        "median_ms": 58.647633792134,
+        "p95_ms": 73.13477669958957,
+        "p99_ms": 99.72013018210419,
+        "longest_ms": 100.54030490573496
+      },
+      "within_a_second": 1.0
+    },
+    "after_a_restart": {
+      "seconds_to_restart": 11.274638458009576,
+      "visits": 60,
+      "with_a_list_of_their_own": 60,
+      "with_popular_posts": {},
+      "answer": {
+        "median_ms": 378.2837251928868,
+        "p95_ms": 529.1794261152972,
+        "p99_ms": 582.1742845527476,
+        "longest_ms": 626.3419219758362
+      },
+      "within_a_second": 1.0,
+      "data_behind": {
+        "median_ms": 898.094,
+        "p95_ms": 68318.606,
+        "p99_ms": 190477.46,
+        "longest_ms": 190567.73
+      }
+    }
+  }
+}
