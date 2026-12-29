@@ -10,6 +10,7 @@ from typing import Any, Final
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable
 from live_ranking.features import parity, stream
+from live_ranking.live import check
 from live_ranking.ranking import choose, final, text
 from live_ranking.ranking.descriptions import describe
 from live_ranking.ranking.protocol import HISTORY_DAY, LEARNING_DAYS, SETTINGS_DAY, Sealed
@@ -92,6 +93,8 @@ def _parser() -> argparse.ArgumentParser:
         ("freshness", _of_store(choose.freshness), "compare fresh with hourly counters (needs Java)"),
         ("rehearse", _of_store(final.rehearse), "do the final test on the settings day (needs Java)"),
         ("test", _test, "open the test day, once (needs Java and --write)"),
+        ("live", _of_store(check.compare), "compare the live ranking with the SQL, on the settings day"),
+        ("live-speed", _of_store(check.measure), "measure memory, speed and restart of the live ranking"),
     ):
         commands.add_parser(name, help=about, description=about).set_defaults(run=run)
     return parser
