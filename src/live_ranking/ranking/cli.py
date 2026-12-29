@@ -108,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--port", type=int, default=8001)
     command.add_argument(
         "--look-back", type=float, default=HOURS, metavar="HOURS",
-        help="where to begin without a copy of the state (an hour of the stream has about 450 MB)",
+        help="where to begin without a copy of the state (a day of the stream is a download of about 10 GB)",
     )  # fmt: skip
     command.set_defaults(run=_serve)
     return parser

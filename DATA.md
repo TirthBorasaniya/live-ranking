@@ -37,12 +37,12 @@ What the code does about it:
 |---|---|
 | Delete what users delete | `purge` removes deleted posts, undone likes, and all records of deleted or taken-down accounts from the stored files |
 | Keep the data private | A local directory that only its owner can read, or an S3 bucket without public access |
-| Limit the time | Everything is dropped after 90 days |
+| Limit the time | Everything is dropped after 90 days. The live ranking forgets after 25 hours. |
 | Protect readers | The reading history has codes instead of account ids. Only the holder of a key can link them. `forget` removes one reader. |
 | Inform | The feed links to a privacy notice with a contact |
 
-Vectors of posts and models that learned from likes come from the same data. `bluesky-ranker` keeps them in the same
-private folder, and they are deleted with it.
+Vectors of posts, models that learned from likes, and the copy of what the live ranking has in memory come from the same
+data. `bluesky-ranker` keeps them in the same private folder, and they are deleted with it.
 
 What it leaves to the operator: a contact address by email, because the notice names a Bluesky account only, answers to
 people who ask about their data, and a legal basis for storing it.
