@@ -112,7 +112,7 @@ from live_ranking.live import running
 from tests.test_end_to_end import Moderation, Ticking
 logs.set_up()
 running.LiveSource = lambda host: Ticking()
-running.PostCheck = lambda **_: Moderation().check()
+running.post_check = lambda: Moderation().check()
 running.serve(Path(sys.argv[1]), 0, 1.0)
 """
 

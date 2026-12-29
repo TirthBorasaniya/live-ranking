@@ -52,6 +52,23 @@ def test_asks_for_a_limited_number_at_once() -> None:
     assert bluesky.check().passed([]) == set()
 
 
+def test_posts_that_could_not_be_checked_may_be_left_out() -> None:
+    bluesky = Bluesky(*(view(f"post {n}") for n in range(50)))
+
+    def check(*, all_or_nothing: bool) -> c.PostCheck:
+        transport = httpx.MockTransport(bluesky)
+        return c.PostCheck(attempts=1, all_or_nothing=all_or_nothing, transport=transport)
+
+    bluesky.faults = [httpx.Response(502)]
+    assert len(check(all_or_nothing=False).passed(bluesky.posts)) == 25
+    bluesky.faults = [httpx.Response(502)]
+    with pytest.raises(c.CheckFailed):
+        check(all_or_nothing=True).passed(bluesky.posts)
+    bluesky.faults = [httpx.Response(502)] * 2
+    with pytest.raises(c.CheckFailed):
+        check(all_or_nothing=False).passed(bluesky.posts)
+
+
 def test_tries_again_and_then_gives_up() -> None:
     bluesky = Bluesky(view("fine"))
     garbled = httpx.Response(200, text="{", headers={"atproto-content-labelers": c.MODERATION})

@@ -25,6 +25,11 @@ THREADS: Final = 8
 _LEAVING_S: Final = 20.0
 
 
+def post_check() -> PostCheck:
+    """Return a check that fits into the time for an answer. The posts that it cannot check are left out."""
+    return PostCheck(patience_s=CHECK_S, attempts=1, all_or_nothing=False)
+
+
 def start(
     folder: Path, source: Source, check: PostCheck, *, look_back_us: int
 ) -> tuple[RankingService, Follower, Thread]:
@@ -40,9 +45,8 @@ def start(
 
 def serve(folder: Path, port: int, look_back_h: float) -> None:
     """Follow Bluesky's live stream and answer the feed function until this process is asked to stop."""
-    check = PostCheck(patience_s=CHECK_S, attempts=1)
     look_back_us = round(look_back_h * HOUR_US)
-    service, follower, thread = start(folder, LiveSource(HOSTS[0]), check, look_back_us=look_back_us)
+    service, follower, thread = start(folder, LiveSource(HOSTS[0]), post_check(), look_back_us=look_back_us)
     asyncio.run(server.run(service.handle, port, threads=THREADS))
     follower.stop()
     thread.join(_LEAVING_S)

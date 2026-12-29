@@ -37,7 +37,6 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from live_ranking.events import to_us
 from live_ranking.feed import local, popular
 from live_ranking.feed.about import PERSONAL_KEY
-from live_ranking.feed.check import PostCheck
 from live_ranking.feed.history import FOLDER as READING
 from live_ranking.feed.identity import ACCOUNT, Directory, Key
 from live_ranking.feed.lists import Entry, compose, publish
@@ -46,7 +45,7 @@ from live_ranking.feed.service import SKELETON
 from live_ranking.live import copies, running
 from live_ranking.live.check import spread
 from live_ranking.live.replay import Stream, replay
-from live_ranking.live.service import CHECK_S, STATUS
+from live_ranking.live.service import STATUS
 from live_ranking.live.state import HOURS, State
 from live_ranking.live.teaching import FILE
 from live_ranking.objects import Folder
@@ -112,8 +111,8 @@ def measure(store: Store, folder: Path, ranker: Callable[[str], Handler] | None 
 
 
 def _ranker(home: str) -> Handler:
-    check = PostCheck(patience_s=CHECK_S, attempts=1)
-    service, *_ = running.start(Path(home), LiveSource(HOSTS[0]), check, look_back_us=HOUR_US)
+    source, check = LiveSource(HOSTS[0]), running.post_check()
+    service, *_ = running.start(Path(home), source, check, look_back_us=HOUR_US)
     return service.handle
 
 

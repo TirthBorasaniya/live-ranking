@@ -38,18 +38,23 @@ class PostCheck:
         *,
         patience_s: float = 15,
         attempts: int = ATTEMPTS,
+        all_or_nothing: bool = True,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        """Each of the ``attempts`` may take ``patience_s``."""
+        """Each of the ``attempts`` may take ``patience_s``.
+
+        If the check is not ``all_or_nothing``, posts for which Bluesky did not answer count as not passed.
+        """
         self._http = httpx.Client(
             base_url=f"{APPVIEW}/xrpc/",
-            timeout=httpx.Timeout(patience_s, connect=patience_s / 3),
+            timeout=httpx.Timeout(patience_s, connect=min(patience_s, 5)),
             # A new connection takes as long as the question itself.
             limits=httpx.Limits(keepalive_expiry=60),
             transport=transport,
         )
         self._attempts = attempts
+        self._all_or_nothing = all_or_nothing
         self._sleep = sleep
         self.dropped: Counter[str] = Counter()
 
@@ -59,9 +64,12 @@ class PostCheck:
     def passed(self, uris: Iterable[str]) -> set[str]:
         """Return the posts that exist and are safe to show, going by their labels and their author's."""
         with ThreadPoolExecutor(AT_ONCE) as pool:
-            answers = list(pool.map(self._ask, batched(uris, BATCH, strict=False)))
+            questions = [pool.submit(self._ask, each) for each in batched(uris, BATCH, strict=False)]
+        failed = [error for each in questions if (error := each.exception())]
+        if failed and (self._all_or_nothing or len(failed) == len(questions)):
+            raise failed[0]
         kept = set()
-        for asked, posts in answers:
+        for asked, posts in (each.result() for each in questions if not each.exception()):
             found = {post["uri"]: post for post in posts}
             for uri in asked:
                 reason = _reason(found.get(uri))
