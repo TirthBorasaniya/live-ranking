@@ -392,3 +392,27 @@
 - **Consequences.** No network has to learn, and no text model has to run. A post without a like can only be found for
   readers who know its author. On the [test day](docs/ranker-protocol.md#what-friday-showed), this ranker had 38% more
   NDCG than the shared likes.
+
+## 39. Rank live from memory, without Kafka and Flink
+
+- **Context.** On the test day, posts and likes up to a minute old brought 51% more NDCG than hourly ones. Fresh counters
+  alone brought 2.3%, but only for posts that an hourly job knew already. For a post from the last minutes, that job has
+  counted nothing yet.
+- **Decision.** One process keeps the last day of likes and posts in memory. When a reader asks, it finds posts there and
+  counts from the same likes, by the shared definition file.
+- **Alternatives.** Kafka and Flink keep counters up to date, but do not find posts. The likes would have to be in memory
+  next to them. The SQL of the comparison reads whole tables, which is quick for thousands of cases and slow for one.
+- **Consequences.** A third engine computes the features, so tests hold it to the SQL. The process has to run all the
+  time. While it starts again, readers get the popular posts. The Flink job stays for replays and as a check of the
+  definitions.
+
+## 40. Keep each hour of the live state as a sorted block
+
+- **Context.** The state holds more than 20 million likes and gets up to 300 more in a second. A request looks for the
+  likes of some posts, of some authors and of a thousand people.
+- **Decision.** Every hour is one block, sorted by post, with an index for authors and one for readers. It is sorted when
+  the hour is over. New likes go into a small block, which is merged into that of the hour now and then.
+- **Alternatives.** One table for the whole day would have to be merged every few seconds. A database on disk would
+  survive a restart by itself, but a request would read thousands of places on the disk.
+- **Consequences.** A request looks into some 26 blocks one after the other. Old hours are dropped without any work, and
+  each hour is written to disk once.

@@ -149,8 +149,9 @@ in `streaming` keeps the same numbers up to date.
 job gets the events up to a minute late and in random order. It holds each request back until nothing earlier can
 arrive. Tests also kill it halfway and let it continue from its last checkpoint.
 
-The files `ranking/features.toml` for Bluesky and `ad_bidding/features.toml` for ads use the same engines. The live path
-is not built yet: events do not reach the job by themselves, and no service reads its counters.
+The files `ranking/features.toml` for Bluesky and `ad_bidding/features.toml` for ads use the same engines. The job has
+only computed replayed events. The [live ranking](#live-ranking) does not need it: it reads the same file and counts from
+the likes that it holds.
 
 ## Learning
 
@@ -197,6 +198,33 @@ this yet.
   the scores says how high a score has to be, and only the posts above it are sorted. The result is the same as after
   sorting all of them.
 - **What the models learn is as private as the posts.** It lies next to the collected data and is deleted with it.
+
+## Live ranking
+
+`live` answers for one reader at the moment of a request, by the same rules as `ranking`. One process keeps the last day
+of likes and posts in memory, and nothing older counts. It is not connected yet: stored hours take the place of the live
+stream, and the feed service does not ask it.
+
+| Part | Does |
+|---|---|
+| `news` | Turns new rows into numbers, by the SQL of `ranking` |
+| `reactions`, `posts` | Hold likes, reposts and posts in sorted arrays, and find them by post, by author or by reader |
+| `hourly` | Works out once an hour which posts are popular and how many likes everyone gave |
+| `counters` | Computes the features of `ranking/features.toml` |
+| `ranker` | Finds posts by the three methods, adds what the model needs to know, and orders them |
+| `copies` | Keeps a copy on disk for a restart |
+| `replay`, `check` | Play stored hours as a stream, compare the answers with the SQL, and measure memory and time |
+
+- **Each hour is a sorted block.** It is sorted once, when it is over, and dropped as a whole 25 hours later. New likes
+  go into a small block first. So nothing large is sorted twice, and each hour is written to disk once.
+- **An undone like keeps its place, with the time of its end.** The hourly values count likes that stood at the end of
+  the hour, even if they are undone minutes later.
+- **Two likes of a reader for the same post are one,** as in the SQL. They end when both are undone.
+- **Tests hold it to the SQL.** On made-up days, the state must have the same rows as the tables, however the news are
+  cut into pieces, and the answers must have the same posts, numbers and order. `bluesky-ranker live` does this with a
+  stored day.
+- **An old post can look new.** The state forgets a post after 25 hours. If the author edits it later, it comes back as
+  a post of that moment. The SQL has the same rule for posts from before the hours that it loads.
 
 ## Bids
 
