@@ -19,7 +19,7 @@ from pyiceberg.exceptions import CommitFailedException, ValidationException
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable, Source, SourceError
 from live_ranking.features import parity, stream
-from live_ranking.feed import local
+from live_ranking.feed import local, preferences
 from live_ranking.feed.check import CheckFailed, PostCheck
 from live_ranking.feed.history import History
 from live_ranking.feed.publish import Account, NotPublished
@@ -240,6 +240,10 @@ def _serve(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, A
     return True, {"stopped": True}
 
 
+def _preferences(store: Store, _options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    return True, preferences.compare(store.objects)
+
+
 def _forget(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
     key = _required(READER_KEY_VARIABLE, "to find the records of a reader")
     return True, {"readers_forgotten": History(store.objects, key.encode()).forget([options.did])}
@@ -349,6 +353,9 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--start", type=_whole_hour, required=True, help="first UTC hour")
     command.add_argument("--hours", type=int, default=1)
     command.set_defaults(run=_parity)
+    commands.add_parser(
+        "preferences", help="say whether readers like their own list more than the popular one"
+    ).set_defaults(run=_preferences)
     command = commands.add_parser("forget", help="remove everything recorded about one reader")
     command.add_argument("did", help="account id, such as did:plc:...")
     command.set_defaults(run=_forget)
