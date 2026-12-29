@@ -221,8 +221,8 @@ stream, and the feed service does not ask it.
   the hour, even if they are undone minutes later.
 - **Two likes of a reader for the same post are one,** as in the SQL. They end when both are undone.
 - **Tests hold it to the SQL.** On made-up days, the state must have the same rows as the tables, however the news are
-  cut into pieces, and the answers must have the same posts, numbers and order. `bluesky-ranker live` does this with a
-  stored day.
+  cut into pieces, and the answers must have the same posts, numbers and order. `bluesky-ranker live` compares answers
+  on a stored day. The purge has removed undone likes from that day, so only the made-up days test how they end.
 - **An old post can look new.** The state forgets a post after 25 hours. If the author edits it later, it comes back as
   a post of that moment. The SQL has the same rule for posts from before the hours that it loads.
 
