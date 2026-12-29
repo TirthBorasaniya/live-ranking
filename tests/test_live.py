@@ -18,6 +18,7 @@ SAMPLES: list[bytes | bytearray | memoryview] = [
     orjson.dumps({"payload": {"seq": n, "did": f"did:plc:{n}", "text": "sample " * 5}}) for n in range(400)
 ]
 DICTIONARY = zstandard.train_dictionary(4096, SAMPLES)
+PACK = zstandard.ZstdCompressor(dict_data=DICTIONARY).compress
 TYPE = "network.bsky.jetstream.subscribeEvents#"
 
 
@@ -36,9 +37,7 @@ def commit(seq: int, seen_us: int, **fields: Any) -> dict[str, Any]:
 
 
 def frame(payload: dict[str, Any]) -> bytes:
-    return zstandard.ZstdCompressor(dict_data=DICTIONARY).compress(
-        orjson.dumps({"$type": "message", "payload": payload})
-    )
+    return PACK(orjson.dumps({"$type": "message", "payload": payload}))
 
 
 class Server:
@@ -139,9 +138,7 @@ def test_an_hour_that_is_too_old_is_unavailable(server: Server) -> None:
 
 
 def test_an_error_frame_means_reconnect(server: Server) -> None:
-    slow = zstandard.ZstdCompressor(dict_data=DICTIONARY).compress(
-        orjson.dumps({"$type": "error", "error": "ConsumerTooSlow"})
-    )
+    slow = PACK(orjson.dumps({"$type": "error", "error": "ConsumerTooSlow"}))
     server.script = [lambda f: [f[0], slow]]
     assert [event.seq for event in read(server)] == list(range(5, 15))
 
