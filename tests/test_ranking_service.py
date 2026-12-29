@@ -25,7 +25,7 @@ from live_ranking.live.service import STATUS, RankingService
 from live_ranking.live.state import State
 from live_ranking.ranking import events as numbers
 from live_ranking.serving.web import Request
-from live_ranking.storage.store import Store
+from live_ranking.storage.store import HOUR, Store
 from tests.helpers import number, tid
 from tests.made_up_days import FIRST_DAY, HOUR_US, PEOPLE, made_up_days, with_reposts
 from tests.memory import MemoryStore
@@ -195,6 +195,26 @@ def test_it_says_how_it_is(service: RankingService, midday: State) -> None:
         assert service.handle(Request(method, path)).status == 404
 
 
+def test_nobody_reads_the_state_while_it_changes(service: RankingService, reader: str) -> None:
+    """Collisions are too rare to provoke. So both sides are made to wait for the other one."""
+    state = state_at(MIDDAY)
+    news = next(replay(cast(Store, MemoryStore(EVENTS)), CASE_DAY + 13 * HOUR, CASE_DAY + 14 * HOUR))
+    for lock, work in (
+        (service._state.lock, lambda: ask(service, reader)),
+        (service._state.lock, lambda: service.handle(Request("GET", STATUS))),
+        (state.lock, lambda: state.take(news)),
+    ):
+        thread = Thread(target=work)
+        with lock:
+            thread.start()
+            thread.join(0.3)
+            assert thread.is_alive()
+            assert state.known_us == MIDDAY
+        thread.join(10)
+        assert not thread.is_alive()
+    assert state.known_us == MIDDAY + 2 * HOUR_US
+
+
 def test_answers_fit_their_moment_while_news_come_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bluesky: Moderation
 ) -> None:
@@ -218,14 +238,17 @@ def test_answers_fit_their_moment_while_news_come_in(
     thread = Thread(target=follower.run)
     thread.start()
     draw, answers = random.Random(1), list[tuple[int, str, list[str]]]()
-    while thread.is_alive():
-        reader = draw.choice(PEOPLE)
-        found = ask(service, reader)[1]
-        if "posts" in found:
-            as_of_us = to_us(datetime.fromisoformat(found["as_of"]))
-            answers.append((as_of_us, reader, [uri for uri, _ in found["posts"]]))
-        time.sleep(0.002)
-    thread.join()
+    try:
+        while thread.is_alive():
+            reader = draw.choice(PEOPLE)
+            found = ask(service, reader)[1]
+            if "posts" in found:
+                as_of_us = to_us(datetime.fromisoformat(found["as_of"]))
+                answers.append((as_of_us, reader, [uri for uri, _ in found["posts"]]))
+            time.sleep(0.002)
+    finally:
+        follower.stop()
+        thread.join()
     assert len({as_of_us for as_of_us, *_ in answers}) > 10
     again = State()
     stream = Stream(again, replay(cast(Store, MemoryStore(EVENTS)), FIRST_DAY, CASE_DAY + DAY))
