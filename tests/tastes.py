@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
@@ -18,6 +18,7 @@ from live_ranking.ranking.descriptions import SCALE, WIDTH, Descriptions
 from live_ranking.ranking.events import _EVENTS, NEVER, run
 from live_ranking.ranking.protocol import HISTORY_DAY, HOUR_US
 from live_ranking.storage.store import Store
+from tests.helpers import post, reaction
 from tests.memory import MemoryStore
 
 TASTES = 10
@@ -75,6 +76,22 @@ class Tastes:
             CREATE OR REPLACE TABLE reposts AS FROM likes LIMIT 0
         """).fetchall()
         run(con, _EVENTS)
+
+    def events(self, first_day: datetime) -> list[Event]:
+        """Return the same posts and likes as they come from the network."""
+        start = to_us(first_day)
+        posts = [
+            (start + at, post, (0, start + at, f"did:author{number % 100}", f"p{number}", "text"))
+            for number, at in enumerate(self.written.tolist())
+        ]
+        likes = [
+            (start + at, reaction, (0, start + at, f"did:reader{who}", f"l{number}", posts[what][2][2:4]))
+            for number, (who, what, at) in enumerate(
+                zip(self.reader.tolist(), self.liked.tolist(), self.at.tolist(), strict=True)
+            )
+        ]
+        happened: list[Any] = sorted([*posts, *likes], key=lambda each: each[0])
+        return [replace(make(*of), seq=place) for place, (_, make, of) in enumerate(happened, start=1)]
 
     def describe(self) -> Descriptions:
         """Give each post a text about its subject, with some noise."""

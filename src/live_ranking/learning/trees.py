@@ -1,8 +1,9 @@
 """Boosted trees. They find combinations of facts and numbers by themselves."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Any, Final, Self
 
 import lightgbm as lgb
 import numpy as np
@@ -41,6 +42,22 @@ class Trees:
         return np.asarray(
             self.booster.predict(_columns(table, self.vocabulary, self.numbers), raw_score=True)
         )
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "facts": self.vocabulary.known,
+                "numbers": self.numbers,
+                "trees": self.booster.model_to_string(),
+            }
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> Self:
+        """Return the same model. Its predictions have the same digits."""
+        saved = json.loads(text)
+        known = {fact: tuple(values) for fact, values in saved["facts"].items()}
+        return cls(Vocabulary(known), tuple(saved["numbers"]), lgb.Booster(model_str=saved["trees"]))
 
 
 def fit(table: pa.Table, happened: Floats, weight: Floats, settings: Settings) -> Trees:
