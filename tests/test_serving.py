@@ -22,11 +22,11 @@ def echo(request: Request) -> Response:
     return Response(200, text + request.body, {"x-answer": "yes"})
 
 
-def exchange(handler: Handler, *parts: bytes) -> bytes:
+def exchange(handler: Handler, *parts: bytes, threads: int = 0) -> bytes:
     """Send bytes in several parts over one connection, and return everything that comes back."""
 
     async def talk() -> bytes:
-        async with await server.start(handler) as listening:
+        async with await server.start(handler, threads=threads) as listening:
             reader, writer = await asyncio.open_connection(*listening.sockets[0].getsockname())
             for part in parts:
                 writer.write(part)
@@ -41,18 +41,20 @@ def exchange(handler: Handler, *parts: bytes) -> bytes:
     return asyncio.run(talk())
 
 
-def test_a_connection_answers_one_request_after_the_other() -> None:
+@pytest.mark.parametrize("threads", [0, 3])
+def test_a_connection_answers_one_request_after_the_other(threads: int) -> None:
     get = b"GET /a?b=c%20d HTTP/1.1\r\nHost: x\r\nX-Test: 1\r\n\r\n"
     post = message("/d", b'{"e": 1}')
-    answers = exchange(echo, get + post[:30], post[30:-2], post[-2:] + get)
+    answers = exchange(echo, get + post[:30], post[30:-2], post[-2:] + get, threads=threads)
     assert answers.count(b"HTTP/1.1 200") == 3
     assert answers.count(b"GET /a {'b': 'c d'} 1 ") == 2
     assert b"x-answer: yes" in answers
     assert b'POST /d {} None {"e": 1}' in answers
 
 
-def test_a_failure_costs_only_its_own_request() -> None:
-    answers = exchange(echo, message("/broken", b""), message("/fine", b"x"))
+@pytest.mark.parametrize("threads", [0, 3])
+def test_a_failure_costs_only_its_own_request(threads: int) -> None:
+    answers = exchange(echo, message("/broken", b""), message("/fine", b"x"), threads=threads)
     assert answers.count(b"HTTP/1.1 500") == answers.count(b"HTTP/1.1 200") == 1
 
 
@@ -62,6 +64,36 @@ def test_what_is_no_proper_request_ends_the_connection(monkeypatch: pytest.Monke
     monkeypatch.setattr(server, "MAX_BODY", 10)
     assert exchange(echo, message("/long", b"x" * 11), fine).startswith(b"HTTP/1.1 413")
     assert exchange(echo, message("/long", b"x" * 10)).startswith(b"HTTP/1.1 200")
+
+
+def waiting(request: Request) -> Response:
+    """Answer after as many hundredths of a second as the path says."""
+    time.sleep(int(request.path[1:]) / 100)
+    return Response(200, request.path.encode() + b" ")
+
+
+def test_with_threads_a_slow_answer_does_not_hold_up_the_others() -> None:
+    async def ask(address: tuple[str, int], *hundredths: int) -> tuple[float, bytes]:
+        reader, writer = await asyncio.open_connection(*address)
+        began = time.monotonic()
+        writer.write(b"".join(message(f"/{each}", b"") for each in hundredths))
+        answers = b""
+        while answers.count(b"HTTP/1.1 200") < len(hundredths) or not answers.endswith(b" "):
+            answers += await reader.read(10_000)
+        writer.close()
+        return time.monotonic() - began, answers
+
+    async def all_at_once() -> list[tuple[float, bytes]]:
+        async with await server.start(waiting, threads=4) as listening:
+            address = listening.sockets[0].getsockname()
+            _, writer = await asyncio.open_connection(*address)
+            writer.write(message("/20", b""))
+            writer.close()  # this one does not wait for its answer
+            return list(await asyncio.gather(ask(address, 60), ask(address, 1), ask(address, 10, 1)))
+
+    slow, quick, both = asyncio.run(all_at_once())
+    assert quick[0] < 0.5 < slow[0]
+    assert both[1].index(b"/10 ") < both[1].index(b"/1 "), "one connection gets its answers in order"
 
 
 def test_only_this_machine_is_answered() -> None:

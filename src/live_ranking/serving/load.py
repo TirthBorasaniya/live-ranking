@@ -70,11 +70,18 @@ def message(path: str, body: bytes) -> bytes:
 
 
 async def send(
-    port: int, requests: Sequence[bytes], rate: float, follow: Follow | None = None, *, seed: int = 1
+    port: int,
+    requests: Sequence[bytes],
+    rate: float,
+    follow: Follow | None = None,
+    *,
+    seed: int = 1,
+    late_s: float | None = None,
 ) -> Times:
     """Send all requests at ``rate`` per second on average, and wait for the answers.
 
-    Raises ``Disturbed`` if this process could not keep up with the plan.
+    Raises ``Disturbed`` if this process could not keep up with the plan: if 1% of the requests were later
+    than ``late_s``, which is LATE_S unless the answers take much longer than that.
     """
     loop, done = asyncio.get_running_loop(), asyncio.Event()
     desk = _Desk(len(requests), follow, done)
@@ -99,7 +106,7 @@ async def send(
         raise Failed(desk.problem)
     moments = np.array(desk.planned)
     ready = np.array(desk.ready) - moments
-    if (late := float(np.quantile(ready, 0.99))) > LATE_S:
+    if (late := float(np.quantile(ready, 0.99))) > (LATE_S if late_s is None else late_s):
         raise Disturbed(
             f"1% of the requests were sent over {late * 1000:.1f} ms late: the machine is too busy"
         )

@@ -1,6 +1,7 @@
 """Command line. Prints counts, sizes and times only, never account ids or content."""
 
 import argparse
+import asyncio
 import json
 import os
 import resource
@@ -18,6 +19,7 @@ from pyiceberg.exceptions import CommitFailedException, ValidationException
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable, Source, SourceError
 from live_ranking.features import parity, stream
+from live_ranking.feed import local
 from live_ranking.feed.check import CheckFailed, PostCheck
 from live_ranking.feed.history import History
 from live_ranking.feed.publish import Account, NotPublished
@@ -25,6 +27,7 @@ from live_ranking.feed.upkeep import NothingToShow, refresh_list
 from live_ranking.jobs import archive_hours, fill, live_hours
 from live_ranking.ranking.events import DEFINITIONS, prepare
 from live_ranking.rows import TooManyRejects
+from live_ranking.serving import server
 from live_ranking.sources.archive import ArchiveSource
 from live_ranking.sources.live import HOSTS, LiveSource
 from live_ranking.storage.current import DUCKDB
@@ -36,6 +39,8 @@ from live_ranking.verify import compare_hour
 KEY_VARIABLE: Final = "JETSTREAM_API_KEY"
 PASSWORD_VARIABLE: Final = "BLUESKY_APP_PASSWORD"  # noqa: S105
 READER_KEY_VARIABLE: Final = "LIVE_RANKING_READER_KEY"
+# On AWS, every request that waits for something has a function to itself.
+ANSWERS_AT_ONCE: Final = 16
 
 
 class Usage(Exception):
@@ -222,6 +227,19 @@ def _rank(store: Store, _options: argparse.Namespace) -> tuple[bool, dict[str, A
         return True, refresh_list(store, check)
 
 
+def _serve(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
+    service = local.service(
+        store.objects,
+        _required(READER_KEY_VARIABLE, "to a random text of 32 characters or more").encode(),
+        publisher=options.publisher,
+        contact=options.contact,
+        hostname=options.hostname,
+        ranker=options.ranker,
+    )
+    asyncio.run(server.run(service.handle, options.port, threads=ANSWERS_AT_ONCE))
+    return True, {"stopped": True}
+
+
 def _forget(store: Store, options: argparse.Namespace) -> tuple[bool, dict[str, Any]]:
     key = _required(READER_KEY_VARIABLE, "to find the records of a reader")
     return True, {"readers_forgotten": History(store.objects, key.encode()).forget([options.did])}
@@ -318,6 +336,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.set_defaults(run=_verify)
     commands.add_parser("rank", help="publish a new list of popular posts").set_defaults(run=_rank)
+    command = commands.add_parser("serve", help="answer requests for the feeds on this computer")
+    command.add_argument("--publisher", required=True, help="account id that owns the feeds")
+    command.add_argument("--contact", required=True, help="Bluesky handle for the privacy notice")
+    command.add_argument("--hostname", default="localhost", help="name under which Bluesky reaches it")
+    command.add_argument("--ranker", metavar="URL", help="adds the personal feed, from bluesky-ranker serve")
+    command.add_argument("--port", type=int, default=8000)
+    command.set_defaults(run=_serve)
     command = commands.add_parser(
         "parity", help="compute the features of stored hours with both engines and compare every value"
     )

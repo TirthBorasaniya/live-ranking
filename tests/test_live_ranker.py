@@ -13,6 +13,7 @@ import pytest
 from live_ranking.learning.facts import Floats
 from live_ranking.live import check, parts
 from live_ranking.live.check import Differences, by_sql
+from live_ranking.live.memory import largest_memory
 from live_ranking.live.ranker import LiveRanker
 from live_ranking.live.replay import Stream, replay
 from live_ranking.live.state import State
@@ -96,7 +97,7 @@ def test_an_order_needs_a_model() -> None:
 
 def test_memory_is_measured_in_bytes() -> None:
     block = np.ones(20_000_000)
-    assert block.nbytes < check.largest_memory() < 100e9
+    assert block.nbytes < largest_memory() < 100e9
 
 
 def test_the_readme_says_what_was_measured() -> None:

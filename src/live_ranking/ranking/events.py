@@ -13,6 +13,7 @@ like or repost.
 """
 
 from datetime import datetime
+from hashlib import md5
 from pathlib import Path
 from typing import Any, Final
 
@@ -118,6 +119,11 @@ CREATE OR REPLACE TABLE requests AS
 SELECT row_number() OVER (ORDER BY since_us, post, reader) AS id, since_us AS time_us, post, author, reader
 FROM likes
 """
+
+
+def number(name: str) -> int:
+    """Return the number that stands for an account, or for a post named "account/key"."""
+    return int.from_bytes(md5(name.encode(), usedforsecurity=False).digest()[8:], "little")
 
 
 def load(

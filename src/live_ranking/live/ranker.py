@@ -82,6 +82,10 @@ class LiveRanker:
         self.authors = authors
         self.each = each
 
+    def knows(self, reader: int, now_us: int) -> bool:
+        """Say whether a reader liked something in the day before a moment. Others would get popular posts."""
+        return len(_liked(self.state.likes.given_by(reader), now_us)) > 0
+
     def rank(self, reader: int, now_us: int, known_us: int) -> Answer:
         """Return the posts for a reader at a moment, from what happened before ``known_us``."""
         if self.model is None:
@@ -108,7 +112,7 @@ class LiveRanker:
         return posts, pa.table({name: values.astype(np.float32) for name, values in numbers.items()})
 
     def _case(self, reader: int, now_us: int, own: Reacted) -> _Case:
-        liked = own.post[_in_the_day_before(own, now_us) & (own.until_us >= now_us)]
+        liked = _liked(own, now_us)
         about = self.state.posts.about(liked)
         recent = about.known & (about.since_us >= now_us - LOOK_BACK_US) & (about.since_us < now_us)
         languages = frozenset(self.state.languages.of(about.languages[recent]))
@@ -247,6 +251,11 @@ def in_order(model: Model, posts: U64, known: pa.Table) -> Answer:
     scores = model.predict(known) if len(posts) else np.empty(0)
     order = best(scores, posts, len(posts))
     return Answer(posts[order], scores[order], known.take(pa.array(order)))
+
+
+def _liked(own: Reacted, now_us: int) -> U64:
+    """Return the posts that a reader likes at a moment, from the day before it."""
+    return own.post[_in_the_day_before(own, now_us) & (own.until_us >= now_us)]
 
 
 def _in_the_day_before(rows: Reacted, at_us: int, look_back_us: int = LOOK_BACK_US) -> Bools:

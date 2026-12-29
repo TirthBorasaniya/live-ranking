@@ -1,9 +1,6 @@
 """Compares the live ranking with the SQL that chose and tested it, and measures what it needs."""
 
-import ctypes
 import os
-import resource
-import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -25,6 +22,7 @@ from live_ranking.learning.facts import Floats
 from live_ranking.learning.kinds import Model
 from live_ranking.live import copies
 from live_ranking.live.arrays import U64
+from live_ranking.live.memory import largest_memory
 from live_ranking.live.news import News, Reacted
 from live_ranking.live.ranker import LiveRanker, in_order
 from live_ranking.live.replay import Stream, replay
@@ -247,8 +245,8 @@ def _restarted(theirs: Connection, copy: Path) -> None:
                 "posts": sum(map(len, state.posts.parts)),
             },
             "largest_memory_bytes": largest_memory(),
-            "ranking": {"answers": len(times), **_spread(times)},
-            "one_second_of_news": {"events": events / SECONDS, **_spread(seconds)},
+            "ranking": {"answers": len(times), **spread(times)},
+            "one_second_of_news": {"events": events / SECONDS, **spread(seconds)},
             "restart_seconds": {
                 "loading_the_copy": load_s,
                 "catching_up": sum(missed),
@@ -259,22 +257,8 @@ def _restarted(theirs: Connection, copy: Path) -> None:
     )
 
 
-def largest_memory() -> int:
-    """Return the most memory that this process has needed so far, in bytes.
-
-    macOS compresses memory when it runs short, and then leaves it out of ``ru_maxrss``. Its other measure,
-    the footprint, counts it.
-    """
-    if sys.platform != "darwin":
-        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
-    # The answer to version 4 of this question has the largest footprint in place 30.
-    usage = (ctypes.c_uint64 * 64)()
-    if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(os.getpid(), 4, usage):
-        raise OSError("macOS does not say how much memory this process needs")
-    return usage[30]
-
-
-def _spread(seconds: Sequence[float]) -> dict[str, float]:
+def spread(seconds: Sequence[float] | Floats) -> dict[str, float]:
+    """Return how long something took: in the middle, for most, for almost all, and at most."""
     ms = 1000 * np.array(seconds)
     names = {"median_ms": 0.5, "p95_ms": 0.95, "p99_ms": 0.99, "longest_ms": 1}
     return {name: float(np.quantile(ms, share)) for name, share in names.items()}
