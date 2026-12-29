@@ -1,13 +1,15 @@
 """Compares the live ranking with the SQL that chose and tested it, and measures what it needs."""
 
+import ctypes
 import os
 import resource
 import sys
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from multiprocessing import get_context
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -43,10 +45,11 @@ EVERY_H: Final = 3
 # leaves almost nothing instead of nothing.
 _CLOSE: Final = 1e-6
 _NOTHING: Final = 1e-9
-# For measuring: readers whose answers are timed, readers whose candidates the trees learn from, and the
-# seconds that the state takes in one by one.
+# For measuring: readers whose answers are timed, readers whose candidates the trees learn from, the length of
+# the pieces after a restart, and how many seconds come one by one.
 READERS: Final = 1000
 TEACHERS: Final = 300
+PIECE_S: Final = 300
 SECONDS: Final = 300
 
 
@@ -149,8 +152,8 @@ def _learned(rows: pa.Table, happened: Any) -> trees.Trees:
 def measure(store: Store) -> dict[str, Any]:
     """Measure memory, speed and restart of the live ranking, with a full day in memory.
 
-    A new process goes on from a copy, one hour before the end of the settings day. It misses most of that
-    hour and takes it in at once. The last minutes come second by second.
+    A new process goes on from a copy, one hour before the end of the settings day. It has missed most of that
+    hour, and catches up in pieces of a few minutes. The last minutes come second by second.
 
     The trees have the size of the chosen ones, but learn from a few readers only.
     """
@@ -186,6 +189,7 @@ def _of_teachers(state: State, likes: Reacted, readers: U64) -> tuple[pa.Table, 
 
 
 def _in_a_new_process(copy: Path, model: Model, news: News, readers: U64) -> dict[str, Any]:
+    """Let a process that holds nothing else go on from a copy. It gets the news piece by piece."""
     context = get_context("spawn")
     ours, theirs = context.Pipe()
     process = context.Process(target=_restarted, args=(theirs, copy), daemon=True)
@@ -195,45 +199,46 @@ def _in_a_new_process(copy: Path, model: Model, news: News, readers: U64) -> dic
     try:
         ours.recv()
         began_s = time.perf_counter() - clock
-        ours.send((model, news, readers))
-        measured: dict[str, Any] = ours.recv()
+        ours.send((model, readers, news.from_us, news.before_us))
+        while not isinstance(asked := ours.recv(), dict):
+            ours.send(news.between(*asked))
     finally:
         process.terminate()
         process.join()
-    measured["restart_seconds"] = {"starting_the_process": began_s, **measured["restart_seconds"]}
-    return measured
+    restart = {"starting_the_process": began_s, **asked["restart_seconds"]}
+    return {**asked, "restart_seconds": restart}
 
 
 def _restarted(theirs: Connection, copy: Path) -> None:
-    """Go on from a copy in a process that holds nothing else, and measure it."""
+    """Go on from a copy, and measure it."""
     theirs.send("started")
-    model, news, readers = theirs.recv()
+    model, readers, from_us, before_us = theirs.recv()
+
+    def timed(do: Callable[[], object]) -> float:
+        clock = time.perf_counter()
+        do()
+        return time.perf_counter() - clock
+
     clock = time.perf_counter()
-
-    def lap() -> float:
-        nonlocal clock
-        before, clock = clock, time.perf_counter()
-        return clock - before
-
     state = copies.load(copy)
-    load_s = lap()
-    live_us = news.before_us - SECONDS * 1_000_000
-    state.take(news.between(news.from_us, live_us))
-    catch_up_s = lap()
+    load_s = time.perf_counter() - clock
     ranker = LiveRanker(state, model)
-    ranker.rank(int(readers[0]), live_us, live_us)
-    first_s = lap()
-    seconds = []
-    for now_us in range(live_us, news.before_us, 1_000_000):
-        state.take(news.between(now_us, now_us + 1_000_000))
-        seconds.append(lap())
-    times = []
-    for reader in readers.tolist():
-        ranker.rank(reader, state.known_us, state.known_us)
-        times.append(lap())
-    late = news.between(live_us, news.before_us)
-    events = len(late.posts) + sum(map(len, late.reactions.values()))
-    largest = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+
+    def take(until_us: int, piece_us: int) -> tuple[list[float], int]:
+        """Take in the news up to a moment. Returns the time for each piece, and the number of events."""
+        seconds, events = [], 0
+        for begin_us in range(state.known_us, until_us, piece_us):
+            theirs.send((begin_us, begin_us + piece_us))
+            news = theirs.recv()
+            events += len(news.posts) + sum(map(len, news.reactions.values()))
+            seconds.append(timed(partial(state.take, news)))
+        return seconds, events
+
+    live_us = before_us - SECONDS * 1_000_000
+    missed, _ = take(live_us, PIECE_S * 1_000_000)
+    first_s = timed(lambda: ranker.rank(int(readers[0]), live_us, live_us))
+    seconds, events = take(before_us, 1_000_000)
+    times = [timed(partial(ranker.rank, reader, before_us, before_us)) for reader in readers.tolist()]
     theirs.send(
         {
             "in_memory": {
@@ -241,17 +246,32 @@ def _restarted(theirs: Connection, copy: Path) -> None:
                 "reposts": sum(map(len, state.reposts.parts)),
                 "posts": sum(map(len, state.posts.parts)),
             },
-            "largest_memory_bytes": largest,
+            "largest_memory_bytes": largest_memory(),
             "ranking": {"answers": len(times), **_spread(times)},
             "one_second_of_news": {"events": events / SECONDS, **_spread(seconds)},
             "restart_seconds": {
                 "loading_the_copy": load_s,
-                "catching_up": catch_up_s,
+                "catching_up": sum(missed),
                 "first_answer": first_s,
             },
-            "minutes_caught_up": (live_us - news.from_us) / 60e6,
+            "minutes_caught_up": (live_us - from_us) / 60e6,
         }
     )
+
+
+def largest_memory() -> int:
+    """Return the most memory that this process has needed so far, in bytes.
+
+    macOS compresses memory when it runs short, and then leaves it out of ``ru_maxrss``. Its other measure,
+    the footprint, counts it.
+    """
+    if sys.platform != "darwin":
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    # The answer to version 4 of this question has the largest footprint in place 30.
+    usage = (ctypes.c_uint64 * 64)()
+    if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(os.getpid(), 4, usage):
+        raise OSError("macOS does not say how much memory this process needs")
+    return usage[30]
 
 
 def _spread(seconds: Sequence[float]) -> dict[str, float]:

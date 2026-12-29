@@ -90,3 +90,8 @@ def test_the_commands_compare_and_measure(monkeypatch: pytest.MonkeyPatch) -> No
 def test_an_order_needs_a_model() -> None:
     with pytest.raises(ValueError, match="without a model"):
         LiveRanker(State()).rank(1, 0, 0)
+
+
+def test_memory_is_measured_in_bytes() -> None:
+    block = np.ones(20_000_000)
+    assert block.nbytes < check.largest_memory() < 100e9
