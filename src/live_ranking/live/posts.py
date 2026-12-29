@@ -6,7 +6,7 @@ from typing import Self
 
 import numpy as np
 
-from live_ranking.live.arrays import I64, U32, U64, Bools, Names, begins, find, spread, stretches
+from live_ranking.live.arrays import I64, U32, U64, Bools, Names, by_key, find, spread, stretches
 from live_ranking.live.news import Ends, Wrote
 from live_ranking.live.parts import added
 from live_ranking.ranking.events import NEVER
@@ -37,8 +37,7 @@ class Part:
     def build(cls, begin_us: int, rows: Wrote) -> Self:
         """Sort new posts. Each of them is there once."""
         order = np.argsort(rows.post)
-        authors, author = np.unique(rows.author[order], return_inverse=True)
-        by_author = np.argsort(author, kind="stable")
+        authors, author_rows, by_author, author = by_key(rows.author[order])
         named = np.flatnonzero(~rows.hidden[order])
         return cls(
             begin_us=begin_us,
@@ -47,10 +46,10 @@ class Part:
             until_us=rows.until_us[order],
             languages=rows.languages[order],
             hidden=rows.hidden[order],
-            author=author.astype(np.uint32),
+            author=author,
             authors=authors,
-            author_rows=begins(author, len(authors)),
-            by_author=by_author.astype(np.uint32),
+            author_rows=author_rows,
+            by_author=by_author,
             names=rows.name[order[named]],
             named=named.astype(np.uint32),
         )

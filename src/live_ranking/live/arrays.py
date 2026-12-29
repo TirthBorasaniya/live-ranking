@@ -15,8 +15,8 @@ type Floats = NDArray[np.float64]
 type Names = NDArray[np.bytes_]
 
 
-def find(ordered: U64, wanted: U64) -> I64:
-    """Return where each wanted number is in an array that has every number once, in order, or -1."""
+def find[N: (U64, I64)](ordered: N, wanted: N) -> I64:
+    """Return where each wanted number first is in a sorted array, or -1."""
     if not len(ordered):
         return np.full(len(wanted), -1)
     place = np.searchsorted(ordered, wanted)
@@ -31,9 +31,17 @@ def groups(ordered: U64) -> tuple[U64, I64]:
     return ordered[begins], np.append(begins, len(ordered))
 
 
-def begins(keys: I64, count: int) -> U32:
-    """Return where the rows of each key from 0 to ``count`` begin once they are sorted, and the end."""
-    return np.append(0, np.cumsum(np.bincount(keys, minlength=count))).astype(np.uint32)
+def by_key(keys: U64) -> tuple[U64, U32, U32, U32]:
+    """Sort rows by a key, and those with the same key in the order that they have.
+
+    Returns every key once, where its rows begin, the numbers of the rows key by key, and for each row the
+    number of its key. The second one has the end as its last entry.
+    """
+    rows = np.argsort(keys, kind="stable")
+    once, first = groups(keys[rows])
+    number = np.empty(len(keys), np.uint32)
+    number[rows] = np.repeat(np.arange(len(once), dtype=np.uint32), np.diff(first))
+    return once, first.astype(np.uint32), rows.astype(np.uint32), number
 
 
 def stretches(begins: U32, keys: I64 | U32) -> tuple[I64, I64]:

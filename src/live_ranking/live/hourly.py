@@ -8,7 +8,7 @@ from typing import Final, Self
 import numpy as np
 
 from live_ranking.feed.popular import HALF_LIFE, MIN_LIKERS
-from live_ranking.live.arrays import U64, Floats, add_up, best, find
+from live_ranking.live.arrays import U64, Floats, best, find
 from live_ranking.live.news import Languages
 from live_ranking.live.posts import Posts
 from live_ranking.live.reactions import Reactions
@@ -37,12 +37,12 @@ class Hourly:
         """Add up the day before the end of an hour. ``length`` is the number of posts for each language."""
         since_us = hour_us - LOOK_BACK_US
         day = [part for part in likes.parts if since_us <= part.begin_us < hour_us]
-        readers, given = [np.empty(0, np.uint64)], [np.empty(0)]
+        readers = np.unique(np.concatenate([part.readers for part in day] or [np.empty(0, np.uint64)]))
+        given = np.zeros(len(readers))
         for part in day:
             undone = part.reader[part.gone[part.gone_us < hour_us]]
-            readers.append(part.readers)
-            given.append(np.diff(part.reader_rows) - np.bincount(undone, minlength=len(part.readers)))
-        everyone, likes_given = add_up(np.concatenate(readers), np.concatenate(given))
+            of_part = np.diff(part.reader_rows) - np.bincount(undone, minlength=len(part.readers))
+            given[np.searchsorted(readers, part.readers)] += of_part
 
         numbers, sets = [np.empty(0, np.uint64)], [np.empty(0, np.uint32)]
         for written in posts.parts:
@@ -71,7 +71,7 @@ class Hourly:
             rows = np.arange(len(number)) if some_sets is None else np.flatnonzero(np.isin(of_set, some_sets))
             rows = rows[best(score[rows], number[rows], length)]
             popular[language] = number[rows], score[rows]
-        return cls(hour_us, popular, everyone, likes_given)
+        return cls(hour_us, popular, readers, given)
 
     def given_by(self, readers: U64) -> Floats:
         """Return how many likes some readers gave, and 1 for those who gave none."""

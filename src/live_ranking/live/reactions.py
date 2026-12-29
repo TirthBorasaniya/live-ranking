@@ -13,7 +13,7 @@ from live_ranking.live.arrays import (
     U64,
     Bools,
     Floats,
-    begins,
+    by_key,
     cut,
     find,
     groups,
@@ -65,24 +65,22 @@ class Part:
     def build(cls, begin_us: int, rows: Reacted) -> Self:
         order = np.lexsort((rows.since_us, rows.post))
         posts, post_rows = groups(rows.post[order])
-        readers, reader = np.unique(rows.reader[order], return_inverse=True)
-        by_reader = np.argsort(reader, kind="stable")
-        authors, author = np.unique(rows.author[order[post_rows[:-1]]], return_inverse=True)
-        by_author = np.argsort(author, kind="stable")
+        readers, reader_rows, by_reader, reader = by_key(rows.reader[order])
+        authors, author_posts, by_author, author = by_key(rows.author[order[post_rows[:-1]]])
         part = cls(
             begin_us=begin_us,
             posts=posts,
             post_rows=post_rows.astype(np.uint32),
             since=(rows.since_us[order] - begin_us).astype(np.uint32),
-            reader=reader.astype(np.uint32),
+            reader=reader,
             record=rows.record[order].astype(np.uint32),
             readers=readers,
-            reader_rows=begins(reader, len(readers)),
-            by_reader=by_reader.astype(np.uint32),
-            author=author.astype(np.uint32),
+            reader_rows=reader_rows,
+            by_reader=by_reader,
+            author=author,
             authors=authors,
-            author_posts=begins(author, len(authors)),
-            by_author=by_author.astype(np.uint32),
+            author_posts=author_posts,
+            by_author=by_author,
             ended=np.zeros(len(order), bool),
         )
         until_us = rows.until_us[order]
@@ -343,15 +341,17 @@ class Reactions:
 def _known_already(old: Part, new: Part, post: I64) -> I64:
     """Return the rows of a new part whose reader likes the same post already, by a like in an old part.
 
-    ``post`` has the place of the post of each new row.
+    ``post`` has the place of the post of each new row. Every old like is looked at once, so a reader with
+    thousands of likes in both parts does not take up the memory.
     """
     of_post, of_reader = find(old.posts, new.posts)[post], find(old.readers, new.readers)[new.reader]
     some = np.flatnonzero((of_post >= 0) & (of_reader >= 0))
-    of_post, of_reader = of_post[some], of_reader[some]
-    which, entries = spread(*stretches(old.reader_rows, of_reader))
-    rows = old.by_reader[entries]
-    first, last = stretches(old.post_rows, of_post[which])
-    return some[which[(rows >= first) & (rows < last) & ~old.ended[rows]]]
+    _, entries = spread(*stretches(old.reader_rows, np.unique(of_reader[some])))
+    rows = np.sort(old.by_reader[entries]).astype(np.int64)
+    rows = rows[~old.ended[rows]]
+    known: I64 = np.sort(old.place_of_post(rows) << 32 | old.reader[rows])
+    wanted: I64 = of_post[some] << 32 | of_reader[some]
+    return some[find(known, wanted) >= 0]
 
 
 def _among(part: Part, pairs: Iterable[Pair]) -> Bools:

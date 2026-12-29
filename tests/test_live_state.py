@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 
 from live_ranking.events import LIKE, Event, to_us
 from live_ranking.live import arrays, copies, parts
+from live_ranking.live.news import Ends, Reacted
 from live_ranking.live.replay import Stream, replay
 from live_ranking.live.state import State
 from live_ranking.ranking.events import NEVER
@@ -123,6 +124,30 @@ def test_two_likes_of_a_reader_for_a_post_count_as_one(
     events: list[Event], expected: list[tuple[int, int | None]], step: int
 ) -> None:
     assert periods(events, step=step) == expected
+
+
+def test_a_very_busy_reader_does_not_take_up_the_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checking for repeated likes looks at every known like once, not once for each new one."""
+
+    def liked(first: int, hour: int) -> Reacted:
+        rows = np.arange(first, first + 3000)
+        numbers, since_us = rows.astype(np.uint64), T + hour * HOUR_US + rows
+        return Reacted(since_us, np.full(3000, NEVER), np.full(3000, 7, np.uint64), numbers, numbers, numbers)
+
+    looked_at: list[int] = []
+    spread = arrays.spread
+
+    def counted(first: arrays.I64, last: arrays.I64) -> tuple[arrays.I64, arrays.I64]:
+        looked_at.append(int((last - first).sum()))
+        return spread(first, last)
+
+    monkeypatch.setattr("live_ranking.live.reactions.spread", counted)
+    nobody = np.empty(0, np.uint64)
+    state, none = State(), Ends(nobody, nobody, np.empty(0, np.int64))
+    state.likes.take(T, liked(0, 0), none, none)
+    state.likes.take(T + HOUR_US, liked(2500, 1), none, none)
+    assert sum(map(len, state.likes.parts)) == 5500, "500 of the new likes repeat known ones"
+    assert max(looked_at) == 3000
 
 
 def test_old_hours_are_dropped() -> None:
@@ -243,6 +268,15 @@ def test_stretches_are_cut_where_a_value_begins(rows: list[tuple[list[int], int]
     which, whole = arrays.spread(first, last)
     assert whole.tolist() == list(range(len(values)))
     assert which.tolist() == [number for number, (stretch, _) in enumerate(rows) for _ in stretch]
+
+
+@given(NUMBERS)
+def test_rows_are_sorted_by_their_key(some: list[int]) -> None:
+    once, first, rows, number = arrays.by_key(np.array(some, np.uint64))
+    assert once.tolist() == sorted(set(some))
+    assert once[number].tolist() == some
+    assert rows.tolist() == sorted(range(len(some)), key=lambda row: some[row])
+    assert np.diff(first).tolist() == [some.count(each) for each in sorted(set(some))]
 
 
 def test_each_number_is_added_up_once() -> None:
