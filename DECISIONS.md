@@ -416,3 +416,36 @@
   survive a restart by itself, but a request would read thousands of places on the disk.
 - **Consequences.** A request looks into some 26 blocks one after the other. Old hours are dropped without any work, and
   each hour is written to disk once.
+
+## 41. Ask the ranker over HTTP, and show popular posts when it cannot answer
+
+- **Context.** Bluesky waits five seconds for a feed. The ranker needs 1.5 GB of memory that must not get lost, so it is
+  one process that runs all the time. It can be down, late, or without anything for a reader.
+- **Decision.** The feed service checks the reader, asks the ranker over HTTP, and has a limit for every step. Whatever
+  goes wrong, the reader gets the popular posts, and the reading history says why.
+- **Alternatives.** The ranker could answer Bluesky itself, but then nothing answers while it is down. The service could
+  rank by itself, but functions on AWS lose their memory at any time.
+- **Consequences.** Each visit costs one more request between two machines. A broken ranker shows only as a larger share
+  of popular posts, so that share has to be watched.
+
+## 42. Leave out seen posts before Bluesky checks the list
+
+- **Context.** Bluesky's post check takes 25 posts per question, and a visit gets the first 100. Somebody who opens the
+  feed often has seen most of the posts that rank first.
+- **Decision.** The feed service sends the ranker what the reader has seen here in the last day. The ranker leaves it out,
+  keeps two posts per author, and only then has the first 100 checked.
+- **Alternatives.** The service could leave them out of the finished list. That is simpler, but would leave little of it
+  for those who come often. Checking all 400 candidates takes four times as many questions.
+- **Consequences.** The ranker learns for a moment what somebody has seen, and keeps none of it. The service has to read
+  the reading history, not only write it. Readers whose app does not report what they see get some posts again.
+
+## 43. Let the live ranker teach its own model
+
+- **Context.** A model works only with the numbers that it learned from. The offline test took them from SQL and a Flink
+  job, which needs 25 minutes for a day.
+- **Decision.** A stored day is played through the live state, and the live ranker finds and counts for 5,000 cases. The
+  model that learns from them is kept if it beats shared likes on the next day.
+- **Alternatives.** The SQL gives the same numbers, but one more program would have to stay the same as the live one.
+  More cases would take longer: the ranker needs some 40 ms for each.
+- **Consequences.** Teaching and comparing take 11 minutes on a laptop, without Java. The model had
+  [69% more NDCG](results/ranker-live-model.json) than shared likes on 1,500 cases of the next day.

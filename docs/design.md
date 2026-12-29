@@ -15,6 +15,8 @@ Jetstream live stream (36 hours) -+                                    |        
                                                                                                                 |
 reader -> Bluesky -> gateway -> feed service <------------------------------------------------------------------+
    +------ seen, liked, show less ------> reading history <------ what was shown
+
+Jetstream live stream -> live state (last day in memory) -> ranker -> check -> feed service, for one reader
 ```
 
 ## One hour is the unit of work
@@ -113,6 +115,31 @@ service only reads a finished list, which it keeps in memory.
 - **Identity.** Bluesky attaches a token that is signed with the reader's key. It is checked against the public
   directory of accounts. A reader who cannot be verified gets the same feed, but nothing is recorded.
 
+## Personal feed
+
+Next to the popular feed, the service can have a second one, "Personal Now", with a list for each reader. The
+[ranker](#live-ranking) makes it in a process of its own, which the service asks over HTTP. Because Bluesky waits five
+seconds, every step has a limit:
+
+| Step | At most | If it fails or takes longer |
+|---|---|---|
+| Check the reader's token | 1.5 s | popular posts |
+| Look up what the reader has seen here in the last day | 0.4 s | the list may repeat some posts |
+| Ranker: find and order posts, and have Bluesky check the first 100 | 1.5 s | popular posts |
+| Write down the list and the page | 0.6 s | the next page has popular posts |
+
+- **Popular posts are always there.** Readers also get them if they liked nothing in the last 24 hours. A first like
+  counts within seconds.
+- **A visit keeps its list.** The list lies in the reader's part of the reading history, so nobody else can read it, and
+  it is deleted with the rest. At its end, popular posts follow.
+- **What was seen does not come again.** The service sends the posts that the reader's app reported as seen. The ranker
+  leaves them out before Bluesky checks the first 100, and forgets them.
+- **The history says why** a reader got popular posts.
+
+It runs on one computer so far: `bluesky-ranker serve` is the ranker, and `live-ranking serve` the feed service. The
+function on AWS has only the popular feed. The personal one would need a server for the ranker, and the function would
+have to be allowed to read the reading history.
+
 ## Reading history
 
 The history records each page that was sent and each reaction that the reader's app reports: seen, liked, reposted,
@@ -172,8 +199,7 @@ facts a click model gets and which days it may learn from, and `ranking` does th
 ## Order for one reader
 
 `ranking` compares ways to order posts for a single reader, by a [protocol](ranker-protocol.md) that also has the
-results. Popular posts, known authors and shared likes find posts, and boosted trees order them. The feed does not use
-this yet.
+results. Popular posts, known authors and shared likes find posts, and boosted trees order them.
 
 | Part | Does |
 |---|---|
@@ -202,18 +228,22 @@ this yet.
 ## Live ranking
 
 `live` answers for one reader at the moment of a request, by the same rules as `ranking`. One process keeps the last day
-of likes and posts in memory, and nothing older counts. It is not connected yet: stored hours take the place of the live
-stream, and the feed service does not ask it.
+of likes and posts in memory, and nothing older counts. One of its threads follows Bluesky's live stream, and others
+answer the [feed service](#personal-feed).
 
 | Part | Does |
 |---|---|
+| `following` | Reads the live stream, a second at a time, by the rules of the collector |
 | `news` | Turns new rows into numbers, by the SQL of `ranking` |
 | `reactions`, `posts` | Hold likes, reposts and posts in sorted arrays, and find them by post, by author or by reader |
 | `hourly` | Works out once an hour which posts are popular and how many likes everyone gave |
 | `counters` | Computes the features of `ranking/features.toml` |
 | `ranker` | Finds posts by the three methods, adds what the model needs to know, and orders them |
+| `teaching` | Lets the model learn from the ranker's own answers, and compares it on the next day |
+| `service`, `running` | Answer the feed service, and start and stop the process |
 | `copies` | Keeps a copy on disk for a restart |
 | `replay`, `check` | Play stored hours as a stream, compare the answers with the SQL, and measure memory and time |
+| `end_to_end` | Measures the answers of the feed service while the live stream comes in, and stops the ranker |
 
 - **Each hour is a sorted block.** It is sorted once, when it is over, and dropped as a whole 25 hours later. New likes
   go into a small block first. So nothing large is sorted twice, and each hour is written to disk once.
@@ -223,6 +253,17 @@ stream, and the feed service does not ask it.
 - **Tests hold it to the SQL.** On made-up days, the state must have the same rows as the tables, however the news are
   cut into pieces, and the answers must have the same posts, numbers and order. `bluesky-ranker live` compares answers
   on a stored day. The purge has removed undone likes from that day, so only the made-up days test how they end.
+- **The state follows the stream without gaps.** After a lost connection it goes on with the next event, and after a
+  restart from its last copy, which is at most ten minutes old. Without a copy it begins a day back, which means about
+  10 GB of the stream. If the stream is down, the state gets old. The ranker answers as long as that is an hour at most:
+  the [test](ranker-protocol.md#what-friday-showed) had data that were up to 70 minutes old, and they still ranked far
+  better than popularity.
+- **One thread writes, and the others read.** They share a lock, which is held for some milliseconds of each second. The
+  hourly values and the copy take longer but need no lock, because the thread that makes them is the only one that
+  changes the state. It works the values out ten minutes before the first request needs them.
+- **The model learns from the ranker's own answers.** A stored day is played through the state, and the ranker is asked
+  at the moments of the cases. So the model sees the numbers that it gets later. It is used only if it beats shared
+  likes on the day after.
 - **An old post can look new.** The state forgets a post after 25 hours. If the author edits it later, it comes back as
   a post of that moment. The SQL has the same rule for posts from before the hours that it loads.
 
@@ -278,4 +319,4 @@ one more day, so that a mistake can be undone. Secrets are created without being
 - Follows, blocks, profiles and images.
 - Exactly-once delivery from the network. Rows are identified by record key instead.
 - Records that were deleted before their hour was collected.
-- Personal ranking. Everyone with the same languages gets the same list.
+- A server for the live ranking. The personal feed has only run on one computer.
