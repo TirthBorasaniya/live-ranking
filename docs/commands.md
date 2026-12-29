@@ -53,6 +53,8 @@ they learn stays in the folder `ranker` next to these hours.
 | `freshness` | Compare counters from the Flink job with hourly ones. Needs Java. |
 | `rehearse` | Do the final test on the settings day. Needs Java. |
 | `test` | The final test on 11 December 2026. It ran once and refuses to run again. |
+| `live` | Compare the answers of the live ranking with the SQL, for moments of the settings day |
+| `live-speed` | Measure the memory, speed and restart of the live ranking with a full day in memory |
 
 ## Results files
 

@@ -1,0 +1,43 @@
+{
+  "made_with": {
+    "commit": "f0349fd9ae8699a0b6a32082547a993accfb43f0",
+    "started_at": "2026-12-29T17:13:20+00:00",
+    "python": "3.13.16",
+    "machine": "Darwin arm64, 10 cores"
+  },
+  "result": {
+    "day": "2026-12-10",
+    "processes_waiting_for_a_processor": 6.63330078125,
+    "copy": {
+      "bytes": 843804009,
+      "seconds_to_write": 1.2887274580134545
+    },
+    "in_memory": {
+      "likes": 20868190,
+      "reposts": 3148456,
+      "posts": 3398480
+    },
+    "largest_memory_bytes": 1507985352,
+    "ranking": {
+      "answers": 1000,
+      "median_ms": 45.10400000435766,
+      "p95_ms": 65.89433606277451,
+      "p99_ms": 77.75893898011418,
+      "longest_ms": 172.35549999168143
+    },
+    "one_second_of_news": {
+      "events": 331.6533333333333,
+      "median_ms": 15.91152099717874,
+      "p95_ms": 28.781189261644613,
+      "p99_ms": 34.80674167221876,
+      "longest_ms": 532.7406249998603
+    },
+    "restart_seconds": {
+      "starting_the_process": 3.342438833002234,
+      "loading_the_copy": 0.5434991660004016,
+      "catching_up": 4.621556875034003,
+      "first_answer": 2.179616375011392
+    },
+    "minutes_caught_up": 55.0
+  }
+}

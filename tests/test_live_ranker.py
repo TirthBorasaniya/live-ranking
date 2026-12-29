@@ -1,6 +1,8 @@
 """The live ranking against the SQL that it has to equal."""
 
+import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -95,3 +97,20 @@ def test_an_order_needs_a_model() -> None:
 def test_memory_is_measured_in_bytes() -> None:
     block = np.ones(20_000_000)
     assert block.nbytes < check.largest_memory() < 100e9
+
+
+def test_the_readme_says_what_was_measured() -> None:
+    results = Path(__file__).resolve().parents[1] / "results"
+    compared, measured = (
+        json.loads((results / f"ranker-{name}.json").read_text())["result"] for name in ("live", "live-speed")
+    )
+    assert (compared["other_posts"], compared["other_numbers"], compared["other_places"]) == (0, 0, 0)
+    assert compared["answers"] == check.MOMENTS
+    readme = " ".join((results.parent / "README.md").read_text().split())
+    assert f"At {compared['answers']:,} moments spread over one day" in readme
+    assert f"the same {compared['numbers'] / 1e6:.1f} million numbers" in readme
+    assert (
+        f"| Memory of the process, at its highest | {measured['largest_memory_bytes'] / 1e9:.1f} GB |"
+        in readme
+    )
+    assert f"| Time for an answer | {measured['ranking']['median_ms']:.0f} ms for half" in readme

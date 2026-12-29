@@ -403,8 +403,8 @@
 - **Alternatives.** Kafka and Flink keep counters up to date, but do not find posts. The likes would have to be in memory
   next to them. The SQL of the comparison reads whole tables, which is quick for thousands of cases and slow for one.
 - **Consequences.** A third engine computes the features, so tests hold it to the SQL. The process has to run all the
-  time. While it starts again, readers get the popular posts. The Flink job stays for replays and as a check of the
-  definitions.
+  time and needs [1.5 GB](results/ranker-live-speed.json) of memory. While it starts again, readers get the popular
+  posts. The Flink job stays for replays and as a check of the definitions.
 
 ## 40. Keep each hour of the live state as a sorted block
 

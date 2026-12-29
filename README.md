@@ -13,8 +13,8 @@ readers, and it is not personal yet. [What is not deployed or built](#what-is-no
 |---|---|---|
 | Collector | Stores the Bluesky stream hour by hour and removes what users delete | works, not deployed |
 | Feed | Serves the posts that people like most right now, in the reader's languages | works, not deployed |
-| Shared features | Computes each feature with SQL for past requests and with Flink for live ones | equal results, no live events yet |
-| Order for one reader | Ranks posts by known authors, by what similar people like, and by counters | tested offline |
+| Shared features | Computes each feature with SQL for past requests, and with Flink or in memory from a stream | equal results, no live events yet |
+| Order for one reader | Ranks posts by known authors, by what similar people like, and by counters | tested offline, live version not connected |
 | Click prediction | Predicts clicks on ads and follows changes of the click rate | tested offline |
 | Bidding | Turns predictions into bids and spreads a budget over the day | tested offline |
 | Bid service | Answers a bid request in 0.30 ms at the 99th percentile | measured on one machine |
@@ -27,16 +27,19 @@ flowchart TB
     collect --> tables[("Iceberg tables")]
     purge["purge<br>removes deleted data"] --> tables
     toml["features.toml<br>each feature once"] --> sql["DuckDB SQL<br>past requests"]
-    toml --> flink["Flink job<br>live requests"]
+    toml --> flink["Flink job<br>from a stream"]
+    toml --> live["live state<br>last day in memory"]
+    jetstream -.-> live
     logs[("iPinYou ad logs")] --> sql
     tables --> popular["popular posts<br>most liked now"]
     tables --> sql
     popular --> feed["feed service"]
     feed --> history[("reading history")]
     sql --> learning["learning<br>models, calibration"]
-    sql --> parity{{"parity<br>every value equal"}}
+    sql --> parity{{"parity<br>equal results"}}
     flink --> parity
-    flink --> personal["order for one reader<br>offline so far"]
+    live --> parity
+    live --> personal["order for one reader<br>not in the feed yet"]
     learning --> personal
     personal -.-> feed
     learning --> clicks["click model"]
@@ -47,13 +50,13 @@ flowchart TB
     classDef bluesky fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef shared fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef ads fill:#ffedd5,stroke:#ea580c,color:#7c2d12
-    class jetstream,collect,tables,purge,popular,feed,history,personal bluesky
+    class jetstream,collect,tables,purge,popular,feed,history,live,personal bluesky
     class toml,sql,flink,parity,learning shared
     class logs,clicks,bids,replay,service ads
     linkStyle default stroke:#6b7280
 ```
 
-Blue is the Bluesky part, orange the ads module, and green the code that both share. The dashed link is not built.
+Blue is the Bluesky part, orange the ads module, and green the code that both share. The dashed links are not built.
 [docs/design.md](docs/design.md) explains the design, and [DECISIONS.md](DECISIONS.md) the choices behind it, with the
 alternatives.
 
@@ -89,7 +92,8 @@ combine = "count"
 
 Two engines read it, and neither has code for a single feature. DuckDB computes past requests with SQL. A Flink job
 keeps the same numbers up to date while events arrive. The `parity` command replays the same events through both and
-compares every value of every request. The Flink job got them up to a minute late and in random order.
+compares every value of every request. The Flink job got them up to a minute late and in random order. The [live
+version](#order-for-one-reader) of the ranking has a third engine, which counts from likes in memory.
 
 | Data | Requests | Features | Values compared | Different |
 |---|---|---|---|---|
@@ -145,6 +149,18 @@ These results have limits:
   cannot show the others.
 - **It is one Friday.** Weekends and other weeks may differ. One list of settings was also made longer after a first
   look at the day that chose them. The [protocol](docs/ranker-protocol.md) says why.
+
+**A live version gives the same answers.** One process keeps the last 24 hours in memory: 20.9 million likes, 3.1
+million reposts and 3.4 million posts. Stored hours took the place of the live stream. At 1,000 moments spread over one
+day, this process and the SQL found the [same posts](results/ranker-live.json), the same 8.4 million numbers about them,
+and the same order.
+
+| [Measured](results/ranker-live-speed.json) on a busy laptop | |
+|---|---|
+| Memory of the process, at its highest | 1.5 GB |
+| Time for an answer | 45 ms for half of the readers, 78 ms for 99% |
+| Time to take in one second of news | 16 ms, for 332 events |
+| Restart from a copy on disk | 6 seconds, and 5 more to take in 55 missed minutes |
 
 ## Click prediction
 
@@ -256,10 +272,10 @@ step of a write and of a purge. The answers of the feed are checked against Blue
 
 - **Nothing runs anywhere.** There is no server behind this repository, and the feed is not announced on Bluesky. The
   Terraform code has been applied to a simulated AWS only.
-- **The feed is not personal.** Everyone who reads the same languages gets the same list. The order for one reader has
-  been tested offline only, and no service uses it.
-- **Features are not live.** The Flink job has only computed replayed events. Nothing sends it the live stream, and no
-  service reads its results.
+- **The feed is not personal.** Everyone who reads the same languages gets the same list. The live version of the order
+  for one reader has only seen stored hours. Nothing sends it the live stream, and the feed service does not ask it.
+- **The Flink job has only computed replayed events.** The live version does not need it, because it counts from the
+  likes that it holds.
 - **The collector has stored days, not months.** Five days of December 2026 were loaded from the archive. The full
   backfill of 90 days has not been run.
 - **There are no readers, and so no experiments.** The feed can record what it shows, but nothing has been learned from
