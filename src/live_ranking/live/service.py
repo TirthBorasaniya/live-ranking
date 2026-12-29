@@ -25,8 +25,10 @@ from live_ranking.serving.web import Request, Response
 log = logging.getLogger(__name__)
 
 STATUS: Final = "/status"
-# How long Bluesky may take to check the posts. It usually takes a fifth of this.
+# How long Bluesky may take for the slowest question about the posts of a list, and when half of the answers
+# are enough. Most take 0.2 seconds, but at some times of the day one in twenty takes more than 0.7.
 CHECK_S: Final = 0.9
+ENOUGH_AFTER_S: Final = 0.5
 _PREFIX: Final = "at://"
 
 

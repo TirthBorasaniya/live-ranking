@@ -126,13 +126,15 @@ seconds, every step has a limit:
 | Check the reader's token | 1.5 s | popular posts |
 | Look up what the reader has seen here in the last day | 0.4 s | the list may repeat some posts |
 | Ranker: find and order posts | 1.5 s with the next step | popular posts |
-| Ranker: have Bluesky check the first 100, in four questions at once | 0.9 s | posts that could not be checked are left out |
+| Ranker: have Bluesky check the first 100, in four questions at once | 0.9 s | popular posts |
 | Write down the list and the page | 0.6 s | the next page has popular posts |
 
 - **Popular posts are always there.** Readers also get them if they liked nothing in the last 24 hours. A first like
   counts within seconds.
 - **A visit keeps its list.** The list lies in the reader's part of the reading history, so nobody else can read it, and
   it is deleted with the rest. At its end, popular posts follow.
+- **One slow answer does not hold up the list.** If Bluesky has answered two of the four questions after half a second,
+  the posts in the others are left out. Only posts that were checked are shown.
 - **What was seen does not come again.** The service sends the posts that the reader's app reported as seen. The ranker
   leaves them out before Bluesky checks the first 100, and forgets them.
 - **The history says why** a reader got popular posts.

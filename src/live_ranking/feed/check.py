@@ -5,11 +5,11 @@ post comes from the service that will show it.
 """
 
 import logging
+import math
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from itertools import batched
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import Any, Final
 
 import httpx
@@ -26,6 +26,10 @@ AT_ONCE: Final = 4
 ATTEMPTS: Final = 4
 
 
+# The posts of a question, and what Bluesky knows about those that exist.
+type _Answer = tuple[Sequence[str], list[dict[str, Any]]]
+
+
 class CheckFailed(Exception):
     """The posts could not be checked. An unchecked list must not be published."""
 
@@ -38,13 +42,14 @@ class PostCheck:
         *,
         patience_s: float = 15,
         attempts: int = ATTEMPTS,
-        all_or_nothing: bool = True,
+        hurry_s: float | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         """Each of the ``attempts`` may take ``patience_s``.
 
-        If the check is not ``all_or_nothing``, posts for which Bluesky did not answer count as not passed.
+        Usually, all questions have to be answered. With ``hurry_s``, half of them are enough. The check then
+        waits longer than that only for this half, and the posts in the other questions count as not passed.
         """
         self._http = httpx.Client(
             base_url=f"{APPVIEW}/xrpc/",
@@ -54,7 +59,7 @@ class PostCheck:
             transport=transport,
         )
         self._attempts = attempts
-        self._all_or_nothing = all_or_nothing
+        self._hurry_s = hurry_s
         self._sleep = sleep
         self.dropped: Counter[str] = Counter()
 
@@ -63,13 +68,14 @@ class PostCheck:
 
     def passed(self, uris: Iterable[str]) -> set[str]:
         """Return the posts that exist and are safe to show, going by their labels and their author's."""
-        with ThreadPoolExecutor(AT_ONCE) as pool:
-            questions = [pool.submit(self._ask, each) for each in batched(uris, BATCH, strict=False)]
-        failed = [error for each in questions if (error := each.exception())]
-        if failed and (self._all_or_nothing or len(failed) == len(questions)):
-            raise failed[0]
+        every = list(uris)
+        count = math.ceil(len(every) / BATCH)
+        pool = ThreadPoolExecutor(AT_ONCE)
+        # Each question has posts from all places of a list. If one stays open, the best are not all gone.
+        questions = [pool.submit(self._ask, every[first::count]) for first in range(count)]
+        pool.shutdown(wait=False)
         kept = set()
-        for asked, posts in (each.result() for each in questions if not each.exception()):
+        for asked, posts in self._answers(questions):
             found = {post["uri"]: post for post in posts}
             for uri in asked:
                 reason = _reason(found.get(uri))
@@ -79,7 +85,20 @@ class PostCheck:
                     kept.add(uri)
         return kept
 
-    def _ask(self, uris: Sequence[str]) -> tuple[Sequence[str], list[dict[str, Any]]]:
+    def _answers(self, questions: Sequence[Future[_Answer]]) -> list[_Answer]:
+        """Wait for the answers, and return those that count. Raises if they are not enough."""
+        if self._hurry_s is not None:
+            done, _ = wait(questions, self._hurry_s)
+            early = [each.result() for each in questions if each in done and not each.exception()]
+            if 2 * len(early) >= len(questions):
+                return early
+        wait(questions)
+        failed = [error for each in questions if (error := each.exception())]
+        if failed and (self._hurry_s is None or 2 * len(failed) > len(questions)):
+            raise failed[0]
+        return [each.result() for each in questions if not each.exception()]
+
+    def _ask(self, uris: Sequence[str]) -> _Answer:
         for attempt in range(1, self._attempts + 1):
             try:
                 response = self._http.get("app.bsky.feed.getPosts", params=[("uris", uri) for uri in uris])

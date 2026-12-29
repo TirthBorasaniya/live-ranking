@@ -1,3 +1,5 @@
+import time
+
 import httpx
 import pytest
 
@@ -48,25 +50,38 @@ def test_keeps_only_posts_that_exist_and_are_safe() -> None:
 def test_asks_for_a_limited_number_at_once() -> None:
     bluesky = Bluesky(*(view(f"post {n}") for n in range(60)))
     assert len(bluesky.check().passed(bluesky.posts)) == 60
-    assert sorted(bluesky.asked) == [10, 25, 25]
+    assert bluesky.asked == [20, 20, 20]
     assert bluesky.check().passed([]) == set()
 
 
-def test_posts_that_could_not_be_checked_may_be_left_out() -> None:
-    bluesky = Bluesky(*(view(f"post {n}") for n in range(50)))
+def test_in_a_hurry_half_of_the_answers_are_enough() -> None:
+    """Each of the four questions has every fourth post."""
+    names = [f"post {n}" for n in range(100)]
+    bluesky, late, broken = Bluesky(*(view(name) for name in names)), set[str](), set[str]()
 
-    def check(*, all_or_nothing: bool) -> c.PostCheck:
-        transport = httpx.MockTransport(bluesky)
-        return c.PostCheck(attempts=1, all_or_nothing=all_or_nothing, transport=transport)
+    def answer(request: httpx.Request) -> httpx.Response:
+        first = request.url.params.get_list("uris")[0]
+        if first in late:
+            time.sleep(1)
+        return httpx.Response(502) if first in broken else bluesky(request)
 
-    bluesky.faults = [httpx.Response(502)]
-    assert len(check(all_or_nothing=False).passed(bluesky.posts)) == 25
-    bluesky.faults = [httpx.Response(502)]
+    def passed(hurry_s: float | None) -> set[str]:
+        transport = httpx.MockTransport(answer)
+        return c.PostCheck(attempts=1, hurry_s=hurry_s, transport=transport).passed(names)
+
+    assert passed(0.3) == set(names)
+    late, began = {"post 0", "post 2"}, time.monotonic()
+    assert passed(0.3) == {name for name in names if int(name[5:]) % 4 in (1, 3)}
+    assert time.monotonic() - began < 0.9, "two answers are enough"
+    late = {"post 0", "post 1", "post 2"}
+    assert passed(0.3) == set(names), "one is not, so it waits for the others"
+    late, broken = set(), {"post 3"}
+    assert passed(0.3) == {name for name in names if int(name[5:]) % 4 != 3}
     with pytest.raises(c.CheckFailed):
-        check(all_or_nothing=True).passed(bluesky.posts)
-    bluesky.faults = [httpx.Response(502)] * 2
+        passed(None)
+    broken = {"post 0", "post 1", "post 3"}
     with pytest.raises(c.CheckFailed):
-        check(all_or_nothing=False).passed(bluesky.posts)
+        passed(0.3)
 
 
 def test_tries_again_and_then_gives_up() -> None:

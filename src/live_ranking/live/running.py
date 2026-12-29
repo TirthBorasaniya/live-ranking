@@ -11,7 +11,7 @@ from live_ranking.feed.check import PostCheck
 from live_ranking.feed.personal import ALGORITHM
 from live_ranking.live.following import SECOND_US, Follower, begin
 from live_ranking.live.ranker import LiveRanker
-from live_ranking.live.service import CHECK_S, RankingService
+from live_ranking.live.service import CHECK_S, ENOUGH_AFTER_S, RankingService
 from live_ranking.live.teaching import taught
 from live_ranking.ranking.protocol import HOUR_US
 from live_ranking.serving import server
@@ -26,8 +26,8 @@ _LEAVING_S: Final = 20.0
 
 
 def post_check() -> PostCheck:
-    """Return a check that fits into the time for an answer. The posts that it cannot check are left out."""
-    return PostCheck(patience_s=CHECK_S, attempts=1, all_or_nothing=False)
+    """Return a check that fits into the time for an answer. Posts that take too long are left out."""
+    return PostCheck(patience_s=CHECK_S, attempts=1, hurry_s=ENOUGH_AFTER_S)
 
 
 def start(
