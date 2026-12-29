@@ -3,7 +3,7 @@
 import html
 from typing import Final
 
-from live_ranking.feed.about import NAME
+from live_ranking.feed.about import NAME, PERSONAL_NAME
 
 _PAGE: Final = """<!doctype html>
 <html lang="en">
@@ -21,12 +21,12 @@ body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 38em; margin: 2em auto;
 <p>While you are signed in, the feed records which posts it sent you and when, and your content languages.
 If your app reports it, the feed also records which of these posts you saw, liked, reposted, answered, quoted
 or shared, whether you followed the author, and whether you asked for more or fewer posts like them.</p>
-<p>These records are used only to measure and improve the ranking. They are not sold, shared or published.
-Your account id is not in them. They carry a code instead, which only the operator can link to your
+<p>These records are used only to measure and improve the ranking{and_personal}. They are not sold, shared or
+published. Your account id is not in them. They carry a code instead, which only the operator can link to your
 account.</p>
 <p>Each record is deleted after 90 days. If you delete your account, they are deleted within about nine
 days.</p>
-<h2>If you post on Bluesky</h2>
+{personal}<h2>If you post on Bluesky</h2>
 <p>To rank posts, the feed keeps a private copy of public posts, likes and reposts for up to 90 days. When you
 delete one of them, or your account, it is deleted here too, within about nine days.</p>
 <h2>Contact</h2>
@@ -37,6 +37,18 @@ delete one of them, or your account, it is deleted here too, within about nine d
 """
 
 
-def privacy_page(contact: str) -> str:
-    """Return the notice with the Bluesky handle of the operator."""
-    return _PAGE.format(name=NAME, contact=html.escape(contact))
+_PERSONAL: Final = """<h2>If you read {name}</h2>
+<p>This feed chooses posts for you by what you liked on Bluesky in the last 24 hours, and by what other
+people liked who liked the same posts. Likes on Bluesky are public. It leaves out what you have seen in it in
+the last day. The list that was made for you is one of the records above.</p>
+"""
+
+
+def privacy_page(contact: str, *, personal: bool = False) -> str:
+    """Return the notice with the Bluesky handle of the operator, and if ``personal``, for both feeds."""
+    return _PAGE.format(
+        name=NAME,
+        contact=html.escape(contact),
+        and_personal=" and, in the second feed, to leave out what you have seen" if personal else "",
+        personal=_PERSONAL.format(name=PERSONAL_NAME) if personal else "",
+    )

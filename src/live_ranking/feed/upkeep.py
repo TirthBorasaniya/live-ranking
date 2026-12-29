@@ -15,8 +15,6 @@ from live_ranking.storage.store import Store, floor_hour
 
 log = logging.getLogger(__name__)
 
-# Two posts of one author are enough for one list.
-PER_AUTHOR: Final = 2
 # How far back deleted accounts are looked up. The job runs every day, so this covers a longer failure.
 LOOK_BACK: Final = timedelta(days=10)
 
@@ -41,7 +39,7 @@ def refresh_list(store: Store, check: PostCheck) -> dict[str, Any]:
     entries = [Entry(post.uri, post.score, post.languages) for post in found if post.uri in passed]
     if not entries:
         raise NothingToShow("no post passed the check")
-    ranked = compose(as_of, popular.ALGORITHM, entries, per_author=PER_AUTHOR)
+    ranked = compose(as_of, popular.ALGORITHM, entries)
     publish(store.objects, ranked)
     return {
         "as_of": as_of,

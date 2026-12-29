@@ -5,11 +5,11 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import islice
-from typing import Final
+from typing import Any, Final
 
 import orjson
 
@@ -22,6 +22,8 @@ CURRENT: Final = FOLDER + "current.json"
 VERSION: Final = re.compile(r"[0-9]{8}T[0-9]{2}-[0-9a-f]{8}")
 # How long the service goes on with the list it has before it looks for a newer one.
 LOOK_AGAIN_S: Final = 60.0
+# Two posts of one author are enough for one list.
+PER_AUTHOR: Final = 2
 # The app loads this many posts at a time. A language with fewer would leave its readers with half a screen.
 ENOUGH: Final = 30
 KEPT: Final = 3
@@ -64,23 +66,28 @@ class RankedList:
         return found[:limit], found[limit][0] if len(found) > limit else None
 
 
-def compose(as_of: datetime, algorithm: str, entries: Iterable[Entry], *, per_author: int) -> RankedList:
-    """Build a list in the given order, with at most ``per_author`` posts by one account."""
+def few_per_author(entries: Iterable[Entry], per_author: int = PER_AUTHOR) -> Iterator[Entry]:
+    """Yield the entries in their order, but only the first ones of each account."""
     seen: Counter[str] = Counter()
-    kept = []
     for entry in entries:
         author = entry.uri.split("/")[2]
         seen[author] += 1
         if seen[author] <= per_author:
-            kept.append(entry)
+            yield entry
+
+
+def compose(
+    as_of: datetime, algorithm: str, entries: Iterable[Entry], *, per_author: int = PER_AUTHOR
+) -> RankedList:
+    """Build a list in the given order, with at most ``per_author`` posts by one account."""
+    kept = list(few_per_author(entries, per_author))
     digest = hashlib.sha256(orjson.dumps([algorithm, _rows(kept)])).hexdigest()[:8]
     return RankedList(f"{as_of.astimezone(UTC):%Y%m%dT%H}-{digest}", as_of, algorithm, tuple(kept))
 
 
 def publish(objects: Objects, ranked: RankedList) -> None:
     """Store a list and make it the current one. Its content is in place before anything points to it."""
-    data = {"as_of": ranked.as_of.isoformat(), "algorithm": ranked.algorithm, "posts": _rows(ranked.entries)}
-    objects.write(_key(ranked.version), orjson.dumps(data))
+    objects.write(_key(ranked.version), orjson.dumps(packed(ranked)))
     objects.write(CURRENT, orjson.dumps({"version": ranked.version}))
 
 
@@ -131,14 +138,23 @@ class Lists:
             data = self._objects.read(_key(version))
             if data is None:
                 return None
-            found = orjson.loads(data)
-            entries = tuple(Entry(uri, score, tuple(languages)) for uri, score, languages in found["posts"])
             while len(self._known) >= KEPT:
                 self._known.pop(next(iter(self._known)))
-            self._known[version] = RankedList(
-                version, datetime.fromisoformat(found["as_of"]), found["algorithm"], entries
-            )
+            self._known[version] = unpacked(version, data)
         return self._known[version]
+
+
+def packed(ranked: RankedList) -> dict[str, Any]:
+    """Return a list in the form in which it is stored."""
+    return {
+        "as_of": ranked.as_of.isoformat(), "algorithm": ranked.algorithm, "posts": _rows(ranked.entries),
+    }  # fmt: skip
+
+
+def unpacked(version: str, data: bytes) -> RankedList:
+    found = orjson.loads(data)
+    entries = tuple(Entry(uri, score, tuple(languages)) for uri, score, languages in found["posts"])
+    return RankedList(version, datetime.fromisoformat(found["as_of"]), found["algorithm"], entries)
 
 
 def _key(version: str) -> str:

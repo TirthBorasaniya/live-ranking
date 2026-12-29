@@ -7,13 +7,17 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Final
 
 import orjson
 
-from live_ranking.feed.history import History, Reaction, Shown
+from live_ranking.feed.about import PERSONAL_KEY, RECORD_KEY
+from live_ranking.feed.history import VISIT, History, Reaction, Shown
 from live_ranking.feed.identity import Directory, Unverified, verify
-from live_ranking.feed.lists import VERSION, Entry, Lists, NoList
+from live_ranking.feed.limits import within
+from live_ranking.feed.lists import VERSION, Entry, Lists, NoList, RankedList
+from live_ranking.feed.personal import TOKEN_S, NotPersonal, Personal
 from live_ranking.feed.privacy import privacy_page
 from live_ranking.serving.web import Request, Response
 
@@ -59,7 +63,10 @@ class Refused(Exception):
 
 
 class FeedService:
-    """One feed. Everyone gets the same ranking, so a reader only has to be known for the log."""
+    """The feed of popular posts, and next to it, if there is a ranker, one with a list for each reader.
+
+    Everyone gets the same popular posts, so there a reader only has to be known for the log.
+    """
 
     def __init__(
         self,
@@ -70,6 +77,7 @@ class FeedService:
         lists: Lists,
         history: History,
         directory: Directory,
+        personal: Personal | None = None,
         now: Callable[[], float] = time.time,
     ) -> None:
         self.did = f"did:web:{hostname}"
@@ -79,6 +87,7 @@ class FeedService:
         self.lists = lists
         self._history = history
         self._directory = directory
+        self._personal = personal
         self._now = now
         self._routes = {
             ("GET", "/.well-known/did.json"): self._identity,
@@ -111,40 +120,84 @@ class FeedService:
 
     def _describe(self, _: Request) -> Response:
         links = {"privacyPolicy": f"{self.origin}/privacy"}
-        return _json(200, {"did": self.did, "feeds": [{"uri": self.feed_uri}], "links": links}, cache_s=3600)
+        feeds = [self.feed_uri, *([self._personal.feed_uri] if self._personal else [])]
+        about = {"did": self.did, "feeds": [{"uri": uri} for uri in feeds], "links": links}
+        return _json(200, about, cache_s=3600)
 
     def _privacy(self, _: Request) -> Response:
         headers = {"content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600"}
-        return Response(200, privacy_page(self._contact).encode(), headers)
+        page = privacy_page(self._contact, personal=self._personal is not None)
+        return Response(200, page.encode(), headers)
 
     def _skeleton(self, request: Request) -> Response:
-        if request.query.get("feed") != self.feed_uri:
+        feed = request.query.get("feed")
+        if self._personal and feed == self._personal.feed_uri:
+            return self._own_page(self._personal, request)
+        if feed != self.feed_uri:
             raise Refused(400, "UnknownFeed", "this service does not have that feed")
         limit = _limit(request.query.get("limit"))
-        version, start = _cursor(request.query.get("cursor"))
+        version, start = _cursor(request.query.get("cursor"), VERSION)
         ranked = self.lists.of_visit(version)
         languages = _languages(request.headers.get("accept-language", ""))
         page, following = ranked.page(languages, start, limit)
         request_id = secrets.token_hex(16)
         # Apps ask for a single post every minute to learn whether there are new ones. Nobody sees that one.
-        if limit > 1 and page:
-            self._log_page(
-                request, request_id, Shown(ranked.version, ranked.algorithm, languages, _posts(page))
-            )
-        answer: dict[str, Any] = {"feed": [{"post": entry.uri} for _, entry in page], "reqId": request_id}
-        if following is not None:
-            answer["cursor"] = f"{ranked.version}:{following}"
-        return _json(200, answer)
+        if limit > 1 and page and (reader := self._known_reader(request)):
+            shown = Shown(RECORD_KEY, ranked.version, ranked.algorithm, languages, _posts(page))
+            self._log_page(reader, self._time(), request_id, shown)
+        return _page(page, request_id, _place(ranked, following))
 
-    def _log_page(self, request: Request, request_id: str, page: Shown) -> None:
+    def _own_page(self, personal: Personal, request: Request) -> Response:
+        """Answer with the list of the reader. If there is none, for whatever reason, show popular posts."""
+        limit = _limit(request.query.get("limit"))
+        version, start = _cursor(request.query.get("cursor"), VERSION, VISIT)
+        languages = _languages(request.headers.get("accept-language", ""))
+        at, request_id = self._time(), secrets.token_hex(16)
+        reader, reason = self._known_reader(request, within_s=TOKEN_S), None
+        try:
+            if reader is None:
+                raise NotPersonal("unknown reader")
+            if version is None:
+                ranked = personal.begin(reader, at, request_id, look_only=limit == 1)
+            elif VISIT.fullmatch(version):
+                ranked = personal.go_on(reader, version)
+            else:
+                raise NotPersonal("reads on")
+            page, following = ranked.page((), start, limit)
+        except NotPersonal as error:
+            reason = str(error)
+            log.info("popular posts instead", extra={"reason": reason})
+            if version is None or VISIT.fullmatch(version):
+                version, start = None, 0
+            ranked = self.lists.of_visit(version)
+            page, following = ranked.page(languages, start, limit)
+        if limit > 1 and page and reader:
+            shown = Shown(PERSONAL_KEY, ranked.version, ranked.algorithm, languages, _posts(page), reason)
+            begins = version is None and reason is None
+            personal.keep(reader, at, request_id, shown, ranked if begins else None)
+        # Whoever reads their own list to its end goes on with the popular posts.
+        return _page(page, request_id, _place(ranked, following) or (None if reason else self._first_place()))
+
+    def _first_place(self) -> str | None:
+        """Return where the popular posts begin, if there are any."""
+        try:
+            return _place(self.lists.current(), 0)
+        except NoList:
+            return None
+
+    def _known_reader(self, request: Request, *, within_s: float | None = None) -> str | None:
+        """Return the account that a page is for, or None if the request does not prove it."""
+        find = partial(self._reader, request, SKELETON)
+        try:
+            return find() if within_s is None else within(within_s, find)
+        except (Unverified, TimeoutError) as error:
+            log.info("reader not known", extra={"reason": str(error) or type(error).__name__})
+            return None
+
+    def _log_page(self, reader: str, at: datetime, request_id: str, page: Shown) -> None:
         """Record the page. The feed is shown even if that fails, and the failure is reported."""
         try:
-            reader = self._reader(request, SKELETON)
-        except Unverified as error:
-            log.info("page not logged", extra={"reason": str(error)})
-            return
-        try:
-            self._history.shown(reader, self._time(), request_id, page)
+            self._history.shown(reader, at, request_id, page)
         except Exception as error:  # any failure of storage
             log.error("log failed", extra={"kind": type(error).__name__})
 
@@ -193,14 +246,27 @@ def _limit(text: str | None) -> int:
     return int(text)
 
 
-def _cursor(text: str | None) -> tuple[str | None, int]:
-    """Read "<list version>:<rank>", as given out with the page before."""
+def _cursor(text: str | None, *kinds: re.Pattern[str]) -> tuple[str | None, int]:
+    """Read "<list version>:<rank>", as given out with the page before. The version is of one of the kinds."""
     if not text:
         return None, 0
     version, _, rank = text.partition(":")
-    if not VERSION.fullmatch(version) or not rank.isascii() or not rank.isdigit() or len(rank) > 6:
+    known = any(kind.fullmatch(version) for kind in kinds)
+    if not known or not rank.isascii() or not rank.isdigit() or len(rank) > 6:
         raise Refused(400, "InvalidRequest", "this cursor is not from this feed")
     return version, int(rank)
+
+
+def _place(ranked: RankedList, rank: int | None) -> str | None:
+    return None if rank is None else f"{ranked.version}:{rank}"
+
+
+def _page(page: list[tuple[int, Entry]], request_id: str, place: str | None) -> Response:
+    """Return a page. ``place`` is where the next one begins."""
+    answer: dict[str, Any] = {"feed": [{"post": entry.uri} for _, entry in page], "reqId": request_id}
+    if place is not None:
+        answer["cursor"] = place
+    return _json(200, answer)
 
 
 def _languages(header: str) -> list[str]:

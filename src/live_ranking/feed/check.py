@@ -34,11 +34,22 @@ class PostCheck:
     """Looks posts up in Bluesky's public API, which needs no account."""
 
     def __init__(
-        self, *, transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep
+        self,
+        *,
+        patience_s: float = 15,
+        attempts: int = ATTEMPTS,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """Each of the ``attempts`` may take ``patience_s``."""
         self._http = httpx.Client(
-            base_url=f"{APPVIEW}/xrpc/", timeout=httpx.Timeout(15, connect=5), transport=transport
+            base_url=f"{APPVIEW}/xrpc/",
+            timeout=httpx.Timeout(patience_s, connect=patience_s / 3),
+            # A new connection takes as long as the question itself.
+            limits=httpx.Limits(keepalive_expiry=60),
+            transport=transport,
         )
+        self._attempts = attempts
         self._sleep = sleep
         self.dropped: Counter[str] = Counter()
 
@@ -61,7 +72,7 @@ class PostCheck:
         return kept
 
     def _ask(self, uris: Sequence[str]) -> tuple[Sequence[str], list[dict[str, Any]]]:
-        for attempt in range(1, ATTEMPTS + 1):
+        for attempt in range(1, self._attempts + 1):
             try:
                 response = self._http.get("app.bsky.feed.getPosts", params=[("uris", uri) for uri in uris])
                 response.raise_for_status()
@@ -69,7 +80,7 @@ class PostCheck:
                     raise CheckFailed("Bluesky answered without its moderation labels")
                 return uris, list(response.json()["posts"])
             except (httpx.HTTPError, ValueError, KeyError) as error:
-                if attempt == ATTEMPTS:
+                if attempt == self._attempts:
                     raise CheckFailed(f"Bluesky did not answer: {type(error).__name__}") from error
                 self._sleep(backoff(attempt))
         raise AssertionError("unreachable")
