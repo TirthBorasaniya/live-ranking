@@ -125,7 +125,8 @@ seconds, every step has a limit:
 |---|---|---|
 | Check the reader's token | 1.5 s | popular posts |
 | Look up what the reader has seen here in the last day | 0.4 s | the list may repeat some posts |
-| Ranker: find and order posts, and have Bluesky check the first 100 | 1.5 s | popular posts |
+| Ranker: find and order posts | 1.5 s with the next step | popular posts |
+| Ranker: have Bluesky check the first 100, in four questions at once | 0.9 s | posts that could not be checked are left out |
 | Write down the list and the page | 0.6 s | the next page has popular posts |
 
 - **Popular posts are always there.** Readers also get them if they liked nothing in the last 24 hours. A first like
@@ -243,6 +244,7 @@ answer the [feed service](#personal-feed).
 | `service`, `running` | Answer the feed service, and start and stop the process |
 | `copies` | Keeps a copy on disk for a restart |
 | `replay`, `check` | Play stored hours as a stream, compare the answers with the SQL, and measure memory and time |
+| `second_reading` | Compares the state behind the live stream with a second reading of the same minutes |
 | `end_to_end` | Measures the answers of the feed service while the live stream comes in, and stops the ranker |
 
 - **Each hour is a sorted block.** It is sorted once, when it is over, and dropped as a whole 25 hours later. New likes
@@ -252,7 +254,8 @@ answer the [feed service](#personal-feed).
 - **Two likes of a reader for the same post are one,** as in the SQL. They end when both are undone.
 - **Tests hold it to the SQL.** On made-up days, the state must have the same rows as the tables, however the news are
   cut into pieces, and the answers must have the same posts, numbers and order. `bluesky-ranker live` compares answers
-  on a stored day. The purge has removed undone likes from that day, so only the made-up days test how they end.
+  on a stored day, from which the purge has removed undone likes. `live-stream` therefore follows the live stream for
+  some minutes, reads them again like the collector, and compares every row, also those of likes that were undone.
 - **The state follows the stream without gaps.** After a lost connection it goes on with the next event, and after a
   restart from its last copy, which is at most ten minutes old. Without a copy it begins a day back, which means about
   10 GB of the stream. If the stream is down, the state gets old. The ranker answers as long as that is an hour at most:
