@@ -15,7 +15,7 @@ from live_ranking.events import TID_ALPHABET as LETTERS
 from live_ranking.feed.preferences import ENOUGH, answer, compare
 from live_ranking.feed.visits import OWN, POPULAR, take_turns
 from live_ranking.objects import Folder
-from tests.test_personal_feed import Feeds, posts, uri
+from tests.test_personal_feed import Coin, Feeds, posts, uri
 from tests.tokens import Reader
 
 SEEN, LIKE = "app.bsky.feed.defs#interactionSeen", "app.bsky.feed.defs#interactionLike"
@@ -82,6 +82,16 @@ def test_only_likes_in_mixed_visits_count_and_each_only_once(tmp_path: Path) -> 
     assert 10 < sum(counted.values()) < 48
     assert (found["readers"], found["answer"], found["readers_missing"]) == (1, "too early", ENOUGH - 1)
     assert compare(Folder(tmp_path / "empty"))["readers"] == 0
+
+
+def test_a_post_on_both_lists_counts_for_the_one_that_brought_it(tmp_path: Path) -> None:
+    feeds = Feeds(tmp_path, Coin(0.4))  # every visit is mixed, and the reader's own list goes first
+    feeds.publish()
+    feeds.ranker.posts = [uri("q", 0), uri("q", 1), uri("p", 0), uri("p", 1)]
+    page = feeds.ask(limit="10")
+    assert posts(page)[:4] == [uri("q", 0), uri("p", 0), uri("q", 1), uri("p", 1)]
+    feeds.report(page, uri("p", 0), event=LIKE)
+    assert compare(feeds.files)["likes"] == {"personal": 0, "popular": 1}
 
 
 def test_the_command_names_nobody(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

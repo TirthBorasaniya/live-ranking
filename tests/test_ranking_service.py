@@ -112,7 +112,7 @@ def test_the_answer_is_the_list_of_the_ranker(service: RankingService, midday: S
     for reader in PEOPLE:
         status, answer = ask(service, reader)
         assert status == 200
-        if not LiveRanker(midday).knows(number(reader), MIDDAY):
+        if not LiveRanker(midday).likes(number(reader), MIDDAY):
             assert answer == {"reason": "no likes"}
             continue
         several += 1
@@ -124,8 +124,13 @@ def test_the_answer_is_the_list_of_the_ranker(service: RankingService, midday: S
     assert several > 5
 
 
-def test_the_answer_says_what_the_model_knew(service: RankingService, midday: State, reader: str) -> None:
+def test_the_answer_says_what_the_model_knew(
+    service: RankingService, bluesky: Moderation, midday: State, reader: str
+) -> None:
+    every = [uri for uri, _ in ask(service, reader)[1]["posts"]]
+    bluesky.gone = {every[0], every[2]}
     answer = ask(service, reader)[1]
+    assert answer["likes"] == LiveRanker(midday).likes(number(reader), MIDDAY)
     names, values = answer["numbers"]["names"], answer["numbers"]["values"]
     assert set(names) == set(NUMBERS)
     known = LiveRanker(midday, SomeOrder()).rank(number(reader), MIDDAY, MIDDAY)
@@ -170,7 +175,7 @@ def test_popular_posts_have_to_fit_the_reader_too(
 @pytest.fixture
 def reader(midday: State) -> str:
     """The reader with the most posts to show."""
-    known = [each for each in PEOPLE if LiveRanker(midday).knows(number(each), MIDDAY)]
+    known = [each for each in PEOPLE if LiveRanker(midday).likes(number(each), MIDDAY)]
     return max(known, key=lambda each: len(expected(midday, each)))
 
 
