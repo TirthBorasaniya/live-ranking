@@ -10,7 +10,7 @@ from typing import Any, Final
 from live_ranking import logs, results
 from live_ranking.events import HourUnavailable
 from live_ranking.features import parity, stream
-from live_ranking.live import check, end_to_end, running, second_reading, teaching
+from live_ranking.live import check, end_to_end, running, second_reading, showing, teaching
 from live_ranking.live.state import HOURS
 from live_ranking.live.teaching import NoModel
 from live_ranking.ranking import choose, final, text
@@ -39,6 +39,7 @@ EXPECTED: Final = (
     stream.JobFailed,
     parity.Unproven,
     NoModel,
+    showing.NotShown,
     FileNotFoundError,
 )
 
@@ -111,7 +112,29 @@ def _parser() -> argparse.ArgumentParser:
         help="where to begin without a copy of the state (a day of the stream is a download of about 10 GB)",
     )  # fmt: skip
     command.set_defaults(run=_serve)
+    about = "show the list for one account on a page of this computer, next to the popular posts"
+    command = commands.add_parser("show", help=about, description=showing.__doc__)
+    command.add_argument("handle", help="Bluesky handle, such as name.bsky.social")
+    command.add_argument("--languages", default="en", help="for the popular posts, such as en,pt")
+    command.add_argument("--port", type=int, default=8002)
+    command.add_argument(
+        "--open-hours", type=float, default=2, help="end after this, once the lists are ready"
+    )
+    command.add_argument("--look-back", type=float, metavar="HOURS", help="read less than the last day")
+    command.set_defaults(run=_show)
     return parser
+
+
+def _show(_: Store, options: argparse.Namespace) -> dict[str, Any]:
+    showing.show(
+        options.data_dir / FOLDER,
+        options.handle,
+        languages=options.languages.lower().split(","),
+        port=options.port,
+        look_back_h=options.look_back,
+        open_h=options.open_hours,
+    )
+    return {"ended": True}
 
 
 def _serve(_: Store, options: argparse.Namespace) -> dict[str, Any]:

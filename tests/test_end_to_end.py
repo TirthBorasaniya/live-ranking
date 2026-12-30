@@ -70,9 +70,8 @@ def with_real_names(events: list[Event]) -> list[Event]:
     return found
 
 
-@pytest.fixture
-def folder(tmp_path: Path) -> Path:
-    """The private folder with a small model in it."""
+def with_a_small_model(tmp_path: Path) -> Path:
+    """Return a private folder with a model that has learned nothing."""
     random = np.random.default_rng(1)
     known = {name: random.random(500).astype(np.float32) for name in RANKER_SETTINGS.numbers}
     settings = trees.Settings((), RANKER_SETTINGS.numbers, leaves=4, rounds=5)
@@ -81,6 +80,11 @@ def folder(tmp_path: Path) -> Path:
     made.mkdir(parents=True)
     (made / teaching.FILE).write_text(json.dumps({"model": model.to_json()}))
     return made
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    return with_a_small_model(tmp_path)
 
 
 def test_readers_get_a_list_until_the_ranker_stops_and_when_it_is_back(

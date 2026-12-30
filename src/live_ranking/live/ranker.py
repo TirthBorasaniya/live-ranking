@@ -4,7 +4,7 @@ It follows the queries in ``ranking.methods`` and ``ranking.ranker`` step by ste
 thousands. The settings are the same objects.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -82,9 +82,16 @@ class LiveRanker:
         self.authors = authors
         self.each = each
 
-    def knows(self, reader: int, now_us: int) -> bool:
-        """Say whether a reader liked something in the day before a moment. Others would get popular posts."""
-        return len(_liked(self.state.likes.given_by(reader), now_us)) > 0
+    def likes(self, reader: int, now_us: int) -> int:
+        """Count the posts that a reader likes, from the day before a moment."""
+        return len(_liked(self.state.likes.given_by(reader), now_us))
+
+    def popular(self, reader: int, languages: Collection[str], now_us: int) -> U64:
+        """Return the popular posts in some languages that fit a reader, best first."""
+        case = self._case(reader, now_us, self.state.likes.given_by(reader))
+        wanted = frozenset(languages)
+        case = replace(case, languages=wanted, fitting=self.state.languages.with_any(wanted))
+        return self._first(case, *_popular(case, self._stored(now_us)))[0]
 
     def fits(self, reader: int, posts: U64, now_us: int) -> Bools:
         """Say which of some posts could be shown to a reader, in any language.
@@ -107,7 +114,7 @@ class LiveRanker:
         The methods and counters use what happened before ``known_us``. What the reader has liked already, and
         which posts are gone, counts until ``now_us``.
         """
-        hourly = self.state.hourly((now_us - STORED_AFTER_US) // HOUR_US * HOUR_US)
+        hourly = self._stored(now_us)
         own = self.state.likes.given_by(reader)
         case = self._case(reader, now_us, own)
         before = own.take(_in_the_day_before(own, known_us) & (own.until_us >= known_us))
@@ -119,6 +126,10 @@ class LiveRanker:
         posts = np.unique(np.concatenate([listed for listed, _ in lists.values()]))
         numbers = self._numbers(case, posts, lists, own, known_us)
         return posts, pa.table({name: values.astype(np.float32) for name, values in numbers.items()})
+
+    def _stored(self, now_us: int) -> Hourly:
+        """Return what an hourly job would have stored by now."""
+        return self.state.hourly((now_us - STORED_AFTER_US) // HOUR_US * HOUR_US)
 
     def _case(self, reader: int, now_us: int, own: Reacted) -> _Case:
         liked = _liked(own, now_us)

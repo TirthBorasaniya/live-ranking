@@ -55,14 +55,15 @@ class Follower:
     """Reads the stream in a thread of its own, the only one that changes the state.
 
     It never gives up. While the stream is down, the state gets old, and whoever asks it can see that.
-    ``ready`` is set as soon as the state is recent enough to be asked.
+    ``ready`` is set as soon as the state is recent enough to be asked. Without a folder for the ``copy``,
+    nothing is written.
     """
 
     def __init__(
         self,
         state: State,
         source: Source,
-        copy: Path,
+        copy: Path | None,
         *,
         now: Callable[[], float] = time.time,
         clock: Callable[[], float] = time.monotonic,
@@ -126,7 +127,8 @@ class Follower:
     def _save(self) -> None:
         """Bring the copy up to date. The one before stays if this fails."""
         try:
-            copies.save(self.state, self._copy)
+            if self._copy:
+                copies.save(self.state, self._copy)
         except OSError as error:
             log.error("the copy failed", extra={"kind": type(error).__name__})
         self._copied_at = self._clock()

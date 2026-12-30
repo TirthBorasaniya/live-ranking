@@ -11,7 +11,7 @@ import multiprocessing
 import signal
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from multiprocessing.connection import Connection
 from typing import Any, Final
 from urllib.parse import parse_qsl, urlsplit
@@ -35,14 +35,18 @@ async def start(handler: Handler, port: int = 0, *, threads: int = 0) -> asyncio
     return await asyncio.get_running_loop().create_server(lambda: _Connection(handler, pool), HOST, port)
 
 
-async def run(handler: Handler, port: int, *, threads: int = 0) -> None:
-    """Answer requests until this process is asked to stop."""
+async def run(
+    handler: Handler, port: int, *, threads: int = 0, until: Callable[[], bool] | None = None
+) -> None:
+    """Answer requests until this process is asked to stop, or until ``until`` says yes. It is asked often."""
     loop, stop = asyncio.get_running_loop(), asyncio.Event()
     for each in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(each, stop.set)
     server = await start(handler, port, threads=threads)
     log.info("listening", extra={"port": server.sockets[0].getsockname()[1]})
-    await stop.wait()
+    while not stop.is_set() and not (until and until()):
+        with suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), 0.5)
     server.close()
     server.close_clients()
 

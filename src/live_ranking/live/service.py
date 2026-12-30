@@ -5,7 +5,7 @@ It says nothing but a reason if there is no list for the reader, or if it could 
 
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from itertools import islice
 from typing import Any, Final
@@ -96,6 +96,7 @@ class RankingService:
             {
                 "as_of": from_us(found.now_us).isoformat(),
                 "algorithm": self._algorithm,
+                "likes": found.likes,
                 "posts": [(found.entries[place].uri, round(found.entries[place].score, 3)) for place in some],
                 "numbers": {"names": known.column_names, "values": values},
                 "popular": [uri for uri, fits in zip(popular, found.popular, strict=True) if fits],
@@ -108,7 +109,7 @@ class RankingService:
             now_us = self._state.known_us
             if self._behind_us(now_us) > OLDEST_US:
                 raise NotNow("behind")
-            if not self._ranker.knows(reader, now_us):
+            if not (likes := self._ranker.likes(reader, now_us)):
                 raise NotNow("no likes", 200)
             answer = self._ranker.rank(reader, now_us, now_us)
             new = np.flatnonzero(~np.isin(answer.posts, seen))
@@ -116,13 +117,26 @@ class RankingService:
             fits = self._ranker.fits(reader, popular, now_us) & ~np.isin(popular, seen)
         scores = answer.scores[new].tolist()
         every = {
-            f"{_PREFIX}{name.replace('/', f'/{POST}/')}": (row, score)
-            for name, row, score in zip(names, new.tolist(), scores, strict=True)
+            address(name): (row, score) for name, row, score in zip(names, new.tolist(), scores, strict=True)
         }
         few = few_per_author(Entry(uri, score, ()) for uri, (_, score) in every.items())
         entries = list(islice(few, max(count, BATCH)))
         rows = pa.array([every[entry.uri][0] for entry in entries], pa.int64())
-        return _Found(now_us, entries, answer.known.take(rows), fits.tolist())
+        return _Found(now_us, likes, entries, answer.known.take(rows), fits.tolist())
+
+    def popular(self, reader: str, languages: Collection[str], count: int) -> list[str]:
+        """Return the first popular posts in some languages that fit a reader, or none if Bluesky is late."""
+        state = self._state
+        with state.lock:
+            posts = self._ranker.popular(number(reader), languages, state.known_us)
+            names = state.posts.names(posts)
+        few = few_per_author(Entry(address(name), 0, ()) for name in names)
+        first = [entry.uri for entry in islice(few, count + BATCH)]
+        try:
+            passed = self._check.passed(first)
+        except CheckFailed:
+            return []
+        return [uri for uri in first if uri in passed][:count]
 
     def _behind_us(self, known_us: int) -> int:
         return round(self._now() * SECOND_US) - known_us
@@ -148,9 +162,15 @@ class _Found:
     """The first posts for a reader at a moment, and what the model knew about each."""
 
     now_us: int
+    likes: int
     entries: Sequence[Entry]
     known: pa.Table
     popular: Sequence[bool]
+
+
+def address(name: str) -> str:
+    """Return the address of a post with a name, which is "account/key"."""
+    return f"{_PREFIX}{name.replace('/', f'/{POST}/')}"
 
 
 def _posts(uris: Sequence[str]) -> U64:
