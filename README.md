@@ -175,14 +175,15 @@ came in and Bluesky checked every post. Two readers per second opened the feed:
 
 | The ranker | Visits | Own list | Popular posts | Half within | 95% within | All within |
 |---|---|---|---|---|---|---|
-| runs | 300 | 298 | 2 | 0.36 s | 0.66 s | 1.07 s |
-| is stopped | 60 | 0 | 60 | 0.06 s | 0.07 s | 0.10 s |
-| is back after 11 seconds | 60 | 60 | 0 | 0.38 s | 0.53 s | 0.63 s |
+| runs | 300 | 299 | 1 | 0.37 s | 0.63 s | 1.06 s |
+| is stopped | 60 | 0 | 60 | 0.06 s | 0.06 s | 0.07 s |
+| is back after 5 seconds | 60 | 60 | 0 | 0.41 s | 0.61 s | 0.62 s |
 
-Two of the readers got popular posts while the ranker ran, because Bluesky's check did not answer in time.
+One of the readers got popular posts while the ranker ran, because Bluesky's check did not answer in time.
 
-- **The lists are fresh.** The newest events that a list took into account were 0.71 s old in the middle, and at most
-  1.22 s for 95% of the lists.
+- **The lists are fresh.** After the restart, the newest events that a list took into account were 0.85 s old in the
+  middle, and at most 1.39 s for 95% of the lists. Before it, Bluesky's host happened to send nothing for a while. The
+  lists went on, with data that were up to 97 seconds old.
 - **Nothing gets lost between the stream and the state.** After 5 minutes of the live stream with 117,603 events, the
   state had the [same likes, reposts and posts](results/ranker-live-stream.json) as the SQL had from a second reading,
   with 517 undone likes among them.
