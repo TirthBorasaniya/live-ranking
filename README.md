@@ -188,6 +188,12 @@ Two of the readers got popular posts while the ranker ran, because Bluesky's che
   with 517 undone likes among them.
 - **Posts that a reader has seen do not come again,** and Bluesky's moderation labels are checked for every post when a
   list is made.
+- **Readers will decide which list is better.** In half of the visits, their own list and the popular one take turns,
+  and a like counts for the list that [brought the post](docs/design.md#personal-feed). There are no readers yet, so
+  there is no answer. Tests plant a winner among made-up readers: the comparison finds it, and finds none if there is
+  none.
+- **One account can look at its own list.** [`bluesky-ranker show`](docs/commands.md#bluesky-ranker) reads the last day
+  of the stream into memory and shows the list on a local page, next to the popular posts. It writes no file.
 
 Two things were not real. The day in memory was a stored one, moved to the present, because a day of the stream is a
 download of about 10 GB. And a program sent the requests, so a stand-in for the public directory of accounts confirmed
@@ -309,8 +315,8 @@ step of a write and of a purge. The answers of the feed are checked against Blue
   likes that it holds.
 - **The collector has stored days, not months.** Five days of December 2026 were loaded from the archive. The full
   backfill of 90 days has not been run.
-- **There are no readers, and so no experiments.** The feeds can record what they show, but nothing has been learned
-  from that. Only readers can tell whether the personal feed is better for them.
+- **There are no readers, and so no experiments.** The feeds record what they show, and the comparison of both lists is
+  ready, but only made-up readers have used it.
 - **The bids have never met a live auction.** The bid service is made for measuring. It keeps its state in memory and
   forgets what was spent when it stops.
 

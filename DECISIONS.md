@@ -395,13 +395,14 @@
 
 ## 39. Rank live from memory, without Kafka and Flink
 
-- **Context.** On the test day, posts and likes up to a minute old brought 51% more NDCG than hourly ones. Fresh counters
-  alone brought 2.3%, but only for posts that an hourly job knew already. For a post from the last minutes, that job has
-  counted nothing yet.
-- **Decision.** One process keeps the last day of likes and posts in memory. When a reader asks, it finds posts there and
-  counts from the same likes, by the shared definition file.
-- **Alternatives.** Kafka and Flink keep counters up to date, but do not find posts. The likes would have to be in memory
-  next to them. The SQL of the comparison reads whole tables, which is quick for thousands of cases and slow for one.
+- **Context.** On the test day, posts and likes up to a minute old brought 51% more NDCG than hourly ones. Fresh
+  counters alone brought 2.3%, but only for posts that an hourly job knew already. For a post from the last minutes,
+  that job has counted nothing yet.
+- **Decision.** One process keeps the last day of likes and posts in memory. When a reader asks, it finds posts there
+  and counts from the same likes, by the shared definition file.
+- **Alternatives.** Kafka and Flink keep counters up to date, but do not find posts. The likes would have to be in
+  memory next to them. The SQL of the comparison reads whole tables, which is quick for thousands of cases and slow for
+  one.
 - **Consequences.** A third engine computes the features, so tests hold it to the SQL. The process has to run all the
   time and needs [1.5 GB](results/ranker-live-speed.json) of memory. While it starts again, readers get the popular
   posts. The Flink job stays for replays and as a check of the definitions.
@@ -410,8 +411,8 @@
 
 - **Context.** The state holds more than 20 million likes and gets up to 300 more in a second. A request looks for the
   likes of some posts, of some authors and of a thousand people.
-- **Decision.** Every hour is one block, sorted by post, with an index for authors and one for readers. It is sorted when
-  the hour is over. New likes go into a small block, which is merged into that of the hour now and then.
+- **Decision.** Every hour is one block, sorted by post, with an index for authors and one for readers. It is sorted
+  when the hour is over. New likes go into a small block, which is merged into that of the hour now and then.
 - **Alternatives.** One table for the whole day would have to be merged every few seconds. A database on disk would
   survive a restart by itself, but a request would read thousands of places on the disk.
 - **Consequences.** A request looks into some 26 blocks one after the other. Old hours are dropped without any work, and
@@ -432,8 +433,8 @@
 
 - **Context.** Bluesky's post check takes 25 posts per question, and a visit gets the first 100. Somebody who opens the
   feed often has seen most of the posts that rank first.
-- **Decision.** The feed service sends the ranker what the reader has seen here in the last day. The ranker leaves it out,
-  keeps two posts per author, and only then has the first 100 checked.
+- **Decision.** The feed service sends the ranker what the reader has seen here in the last day. The ranker leaves it
+  out, keeps two posts per author, and only then has the first 100 checked.
 - **Alternatives.** The service could leave them out of the finished list. That is simpler, but would leave little of it
   for those who come often. Checking all 400 candidates takes four times as many questions.
 - **Consequences.** The ranker learns for a moment what somebody has seen, and keeps none of it. The service has to read
@@ -449,3 +450,25 @@
   More cases would take longer: the ranker needs some 40 ms for each.
 - **Consequences.** Teaching and comparing take 11 minutes on a laptop, without Java. The model had
   [69% more NDCG](results/ranker-live-model.json) than shared likes on 1,500 cases of the next day.
+
+## 44. Let both lists take turns in half of the visits
+
+- **Context.** Offline, the ranker is far ahead of the popular posts, but only readers can say whether they like its
+  list more. The feed starts with few readers.
+- **Decision.** In half of the visits, the list for the reader and the popular one take turns, and a coin decides in
+  each round which one goes first. A like counts for the list that brought the post, and every reader counts once.
+- **Alternatives.** Giving each reader only one of the lists needs many times more readers, because people differ much
+  in how often they like something. Asking readers which list is better would show what they say, not what they do.
+- **Consequences.** 200 readers are enough if 60% favour one list. In these visits, half of the posts are not made for
+  the reader. The privacy notice says so. The number of readers has to be fixed before anybody looks at the result.
+
+## 45. Show one's own list without storing anything
+
+- **Context.** The first list to judge is that of the operator. It needs a day of the stream, which holds what millions
+  of people did.
+- **Decision.** One command reads the day into memory and shows the list on a local page, next to the popular posts and
+  without names. It writes no file, holds nothing older than 24 hours, and ends by itself after two hours.
+- **Alternatives.** A file with the list could be read later, but would have to be deleted by hand. With a copy of the
+  state on disk, a second look would not need the download again.
+- **Consequences.** Every start reads about 10 GB. The model has seen 24 hours at training, and here some of the oldest
+  hour is missing, which changes the counters a little.

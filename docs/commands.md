@@ -18,6 +18,7 @@ sizes and times, never account ids or text. They stop writing at `LIVE_RANKING_M
 | `status` | Show what is stored |
 | `parity --start H --hours 3` | Compute the features of stored hours with both engines and compare them |
 | `publish`, `withdraw` | Announce the feed on Bluesky, or remove it |
+| `preferences` | Say whether readers like their own list more than the popular one. Needs 200 readers who favour one of them. |
 | `forget DID` | Remove everything recorded about one reader |
 
 ## ad-bidding
@@ -41,7 +42,7 @@ These need the optional packages: `uv sync --extra models`. The logs are in the 
 
 These compare ways to order Bluesky posts for one reader, by the [protocol](ranker-protocol.md). They need the optional
 packages and the hours from 7 to 10 December 2026 in `LIVE_RANKING_DATA_DIR` (`live-ranking backfill --hour ...`). What
-they learn stays in the folder `ranker` next to these hours. The last six are about the live ranking.
+they learn stays in the folder `ranker` next to these hours. The last seven are about the live ranking.
 
 | Command | Purpose |
 |---|---|
@@ -60,6 +61,7 @@ they learn stays in the folder `ranker` next to these hours. The last six are ab
 | `teach` | Let a model learn from the live ranker's own answers, and keep it if it beats shared likes on the next day |
 | `live-feed` | Measure the personal feed from the request to the answer, while the live stream comes in and the ranker stops |
 | `serve` | Follow the live stream and rank for the feed service on this computer. Without a copy of the state it begins a day back, which means 10 GB. `--look-back 1` begins an hour back. |
+| `show HANDLE` | Read the last day of the stream (10 GB) into memory, and show the list for one account on a local page, next to the popular posts. Ends after two hours and stores nothing. |
 
 ## Results files
 

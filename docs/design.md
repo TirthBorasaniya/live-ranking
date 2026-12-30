@@ -139,6 +139,17 @@ seconds, every step has a limit:
   leaves them out before Bluesky checks the first 100, and forgets them.
 - **The history says why** a reader got popular posts.
 
+**Which list do readers like more?** In half of the visits, drawn at random, both lists take turns. In each round, both
+name their best post that is not there yet, and a coin decides which one goes first. A like counts for the list that
+brought the post, and `live-ranking preferences` counts how many readers favour each list.
+
+- **Both have the same chances.** On average they have the same places, and neither has posts that the reader has seen
+  here, liked already or written. The ranker therefore says which of the popular posts fit the reader.
+- **Every reader counts once,** because the likes of one person depend on each other. If 60% favour one list, 200
+  readers usually show it. If 55% do, it takes 800. With fewer than 200 there is no answer.
+- **Tests plant a winner.** Made-up readers open the feed and like more posts of one list, and the comparison has to
+  find it. Without a difference, it must not find one.
+
 It runs on one computer so far: `bluesky-ranker serve` is the ranker, and `live-ranking serve` the feed service. The
 function on AWS has only the popular feed. The personal one would need a server for the ranker, and the function would
 have to be allowed to read the reading history.
@@ -148,6 +159,10 @@ have to be allowed to read the reading history.
 The history records each page that was sent and each reaction that the reader's app reports: seen, liked, reposted,
 answered, quoted, shared, followed the author, more like this, less like this. A page and its reactions share a random
 number. The question of the app whether there are new posts, which nobody sees, is not recorded.
+
+A visit to the personal feed also leaves both lists, even if the reader got only one: the places of the posts, the 20
+numbers that the model knew about each, how old the data were, and which model it was. The numbers also say which method
+found a post. A later model can learn from them.
 
 An account id is replaced by a keyed hash. Everything about one reader lies in one folder with that name. The purge
 removes the folder when the account is deleted. After 90 days, storage deletes each file by itself.
@@ -180,8 +195,8 @@ job gets the events up to a minute late and in random order. It holds each reque
 arrive. Tests also kill it halfway and let it continue from its last checkpoint.
 
 The files `ranking/features.toml` for Bluesky and `ad_bidding/features.toml` for ads use the same engines. The job has
-only computed replayed events. The [live ranking](#live-ranking) does not need it: it reads the same file and counts from
-the likes that it holds.
+only computed replayed events. The [live ranking](#live-ranking) does not need it: it reads the same file and counts
+from the likes that it holds.
 
 ## Learning
 
@@ -248,6 +263,7 @@ answer the [feed service](#personal-feed).
 | `replay`, `check` | Play stored hours as a stream, compare the answers with the SQL, and measure memory and time |
 | `second_reading` | Compares the state behind the live stream with a second reading of the same minutes |
 | `end_to_end` | Measures the answers of the feed service while the live stream comes in, and stops the ranker |
+| `showing` | Shows the list for one account on a local page, next to the popular posts |
 
 - **Each hour is a sorted block.** It is sorted once, when it is over, and dropped as a whole 25 hours later. New likes
   go into a small block first. So nothing large is sorted twice, and each hour is written to disk once.
@@ -269,6 +285,9 @@ answer the [feed service](#personal-feed).
 - **The model learns from the ranker's own answers.** A stored day is played through the state, and the ranker is asked
   at the moments of the cases. So the model sees the numbers that it gets later. It is used only if it beats shared
   likes on the day after.
+- **One account can look at its own list.** `bluesky-ranker show` reads the last day of the stream, and shows the list
+  next to the popular posts. It writes no file and has nothing in memory that is older than 24 hours. The page has only
+  the addresses of posts, and the browser gets the posts from Bluesky.
 - **An old post can look new.** The state forgets a post after 25 hours. If the author edits it later, it comes back as
   a post of that moment. The SQL has the same rule for posts from before the hours that it loads.
 
